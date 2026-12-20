@@ -1,10 +1,10 @@
 /**
- * NOESIS — Tactile Instrument Views
+ * NOESIS — Tactile Instrument Views & Reveal Choreography
  *
- * Renders the Prologue, all 7 interactive psychological instruments
- * (with keyboard shortcuts, live Canvas 2D vessels & apertures, SVG ghost
- * path replays, and pointer-hesitation telemetry), and the cryptographic
- * reveal transition panel.
+ * Archival psychological-thriller interface: folded wax-sealed envelopes,
+ * kinetic 3D choice plates with hover-tether tracking, all 7 interactive
+ * instruments, dramatic cracking-seal + 3D card-flip + ink-slam reveals,
+ * and collapsible cryptographic verification proofs.
  */
 
 import { computeAperturePayout, TRUST_PAYOFF_MATRIX } from '../engine/encounters.js';
@@ -12,7 +12,34 @@ import { escapeHtml } from './glassbox.js';
 
 export { escapeHtml };
 
-function createPointerTracker(zoneEl) {
+const TRAIT_PLAIN_NAMES = Object.freeze({
+  lossAversion: 'Guard against loss',
+  riskTolerance: 'Appetite for risk',
+  trustBaseline: 'Instinct to trust',
+  reciprocity: 'Mirroring fairness',
+  ambiguityAversion: 'Discomfort with blind odds',
+  cognitiveReflection: 'Second-thought check',
+  epistemicCuriosity: 'Hunger to peek',
+  conformityBias: 'Pull toward the crowd',
+  reactance: 'Defiance under watch',
+  temporalPatience: 'Holding your nerve',
+  consistencyDrive: 'Staying frame-true',
+  patternBelief: 'Hidden rhythm',
+});
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function isDrawerOpen() {
+  return document.getElementById('glassbox-drawer')?.getAttribute('aria-hidden') === 'false';
+}
+
+function createPointerTracker(zoneEl, { onHoverReversal } = {}) {
   const startTime = performance.now();
   let hoverChanges = 0;
   let lastHovered = null;
@@ -28,12 +55,8 @@ function createPointerTracker(zoneEl) {
     const x = event.clientX;
     const y = event.clientY;
 
-    if (!firstPoint) {
-      firstPoint = { x, y };
-    }
-    if (lastPoint) {
-      totalDist += Math.hypot(x - lastPoint.x, y - lastPoint.y);
-    }
+    if (!firstPoint) firstPoint = { x, y };
+    if (lastPoint) totalDist += Math.hypot(x - lastPoint.x, y - lastPoint.y);
     lastPoint = { x, y };
 
     const now = performance.now();
@@ -52,6 +75,7 @@ function createPointerTracker(zoneEl) {
   function recordHover(optionId) {
     if (optionId && lastHovered && lastHovered !== optionId) {
       hoverChanges += 1;
+      onHoverReversal?.(hoverChanges);
     }
     lastHovered = optionId || lastHovered;
   }
@@ -86,7 +110,63 @@ function createPointerTracker(zoneEl) {
   };
 }
 
-function renderSealStamp(encounter) {
+/**
+ * Attaches tactile 3D tilt (--rx, --ry) and watching-compass tether focus to cards.
+ */
+function attachCardTiltAndTether(container, { onCardFocus, onCardBlur } = {}) {
+  const reduced = prefersReducedMotion();
+  const cards = [...container.querySelectorAll('.choice-card, .urn-card')];
+  const cleanups = [];
+
+  for (const card of cards) {
+    const onMove = (event) => {
+      const rect = card.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      if (!reduced && card.classList.contains('choice-card')) {
+        const px = (event.clientX - rect.left) / rect.width - 0.5;
+        const py = (event.clientY - rect.top) / rect.height - 0.5;
+        card.style.setProperty('--ry', `${(px * 6.5).toFixed(2)}deg`);
+        card.style.setProperty('--rx', `${(-py * 5.2).toFixed(2)}deg`);
+      }
+      const cx = (rect.left + rect.width / 2) / Math.max(1, window.innerWidth);
+      const cy = (rect.top + rect.height / 2) / Math.max(1, window.innerHeight);
+      onCardFocus?.(cx, cy);
+    };
+
+    const onEnter = () => {
+      const rect = card.getBoundingClientRect();
+      const cx = (rect.left + rect.width / 2) / Math.max(1, window.innerWidth);
+      const cy = (rect.top + rect.height / 2) / Math.max(1, window.innerHeight);
+      onCardFocus?.(cx, cy);
+    };
+
+    const onLeave = () => {
+      card.style.setProperty('--rx', '0deg');
+      card.style.setProperty('--ry', '0deg');
+      onCardBlur?.();
+    };
+
+    card.addEventListener('pointermove', onMove, { passive: true });
+    card.addEventListener('pointerenter', onEnter, { passive: true });
+    card.addEventListener('pointerleave', onLeave, { passive: true });
+    cleanups.push(() => {
+      card.removeEventListener('pointermove', onMove);
+      card.removeEventListener('pointerenter', onEnter);
+      card.removeEventListener('pointerleave', onLeave);
+    });
+  }
+
+  return () => {
+    onCardBlur?.();
+    for (const fn of cleanups) fn();
+  };
+}
+
+/**
+ * Diegetic folded archival envelope with SVG vermilion/verdigris wax seal.
+ * Raw SHA-256 hex digest is tucked cleanly behind "Verify it didn't cheat".
+ */
+function renderEnvelope(encounter) {
   const c = encounter.commitment;
   const vis = encounter.visibility;
   const pub = encounter.publicPrediction;
@@ -94,45 +174,69 @@ function renderSealStamp(encounter) {
   if (!c?.hash && !pub) return '';
 
   const isBluff = vis === 'bluff';
-  const modeLabel = isBluff
-    ? 'Decoy Test · True Pick Sealed'
-    : vis === 'announced'
-      ? 'Openly Announced · Sealed'
-      : 'SHA-256 Pre-Commitment Sealed';
+  const isAnnounced = vis === 'announced';
+  const isConfident = Number(pub?.confidence ?? 0) >= 0.62;
 
-  const hashPrefix = c?.hash ? `${c.hash.slice(0, 24)}…` : 'Computing digest…';
-  const announceHtml = pub
+  const stripCls = [
+    'envelope-strip',
+    isBluff ? 'is-bluff' : '',
+    isAnnounced ? 'is-announced' : '',
+    isConfident ? 'is-confident' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const tag = isBluff
+    ? 'Warning · Possible decoy'
+    : isAnnounced
+      ? 'Open bet · Prediction shown'
+      : 'Sealed before you read this';
+
+  const hook =
+    encounter.envelopeHook ||
+    (isBluff
+      ? 'I even wrote down a decoy for you.'
+      : isAnnounced
+        ? 'I am putting my guess on the table. Dare to break it.'
+        : 'NOESIS already wrote down your answer.');
+
+  const pubLine = pub
+    ? `<div class="envelope-decoy">${
+        isBluff
+          ? `Displayed label: <strong>${escapeHtml(pub.label)}</strong>`
+          : `NOESIS bets: <strong>${escapeHtml(pub.label)}</strong>`
+      }${pub.note ? ` <span style="color:var(--muted);font-size:0.8rem;">— ${escapeHtml(pub.note)}</span>` : ''}</div>`
+    : '';
+
+  const proofHtml = c?.hash
     ? `
-      <div class="seal-announce">
-        ${
-          isBluff
-            ? `Displayed label: <strong>${escapeHtml(pub.label)}</strong>`
-            : `NOESIS predicts: <strong>${escapeHtml(pub.label)}</strong>`
-        }
-        <span class="mono" style="font-size:0.74rem;color:var(--muted);margin-left:0.45rem;">(${Math.round((pub.confidence ?? 0.5) * 100)}% conf)</span>
-      </div>
-      <div class="seal-note">${escapeHtml(pub.note || '')}</div>
+      <details class="seal-proof-toggle">
+        <summary>Verify it didn't cheat</summary>
+        <div class="seal-proof-body">
+          Real SHA-256 seal generated inside your browser before you clicked — mathematically impossible to alter afterward.
+          <code class="seal-hash">${escapeHtml(c.hash)}</code>
+        </div>
+      </details>
     `
-    : `<div class="seal-note">This digest locks in NOESIS’s prediction before you interact. The salt and plaintext reveal afterward for independent verification.</div>`;
+    : '';
 
   return `
-    <div class="seal-box ${isBluff ? 'seal-bluff' : ''}" role="region" aria-label="Cryptographic prediction commitment">
-      <div class="seal-header">
-        <span class="seal-status ${isBluff ? 'seal-bluff' : ''}">${isBluff ? '◆' : '●'} ${escapeHtml(modeLabel)}</span>
-        <span class="mono" style="font-size:0.66rem;letter-spacing:0.1em;color:var(--muted);">${escapeHtml(c?.algorithm || 'SHA-256')}</span>
+    <div class="${stripCls}" role="region" aria-label="Sealed prediction envelope">
+      <div class="envelope-main">
+        <div class="wax-seal" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="1.2" opacity="0.85" />
+            <path d="M12 5.5v13M5.5 12h13" stroke="currentColor" stroke-width="1" opacity="0.6" />
+            <circle cx="12" cy="12" r="2.1" fill="currentColor" />
+          </svg>
+        </div>
+        <div class="envelope-copy">
+          <span class="envelope-tag">${escapeHtml(tag)}</span>
+          <p class="envelope-hook">${escapeHtml(hook)}</p>
+          ${pubLine}
+        </div>
       </div>
-      <div class="seal-hash" title="${escapeHtml(c?.hash || '')}">
-        <span style="color:var(--muted);">DIGEST:</span> ${escapeHtml(hashPrefix)}
-      </div>
-      ${
-        c?.hash
-          ? `<details style="font-family:var(--font-mono);font-size:0.68rem;color:var(--muted);">
-               <summary style="cursor:pointer;">Inspect full 64-char hash</summary>
-               <div class="seal-hash" style="margin-top:0.35rem;">${escapeHtml(c.hash)}</div>
-             </details>`
-          : ''
-      }
-      ${announceHtml}
+      ${proofHtml}
     </div>
   `;
 }
@@ -140,7 +244,12 @@ function renderSealStamp(encounter) {
 function renderInstrumentShell(encounter, bodyHtml, hintText) {
   const turnNum = Number(encounter.turnIndex ?? 0) + 1;
   const totalTurns = Number(encounter.totalTurns ?? 12);
-  const actLabel = String(encounter.act || 'observation').replace(/^./, (c) => c.toUpperCase());
+  const actMap = {
+    observation: 'Act I · Read',
+    hypothesis: 'Act II · Test',
+    confrontation: 'Act III · Duel',
+  };
+  const actLabel = actMap[encounter.act] || 'In Play';
 
   return `
     <section class="instrument view-enter" data-encounter-type="${escapeHtml(encounter.type)}">
@@ -151,7 +260,7 @@ function renderInstrumentShell(encounter, bodyHtml, hintText) {
       <h1 class="instrument-title">${escapeHtml(encounter.title || 'Instrument')}</h1>
       ${
         encounter.subtitle
-          ? `<p class="instrument-context" style="font-family:var(--font-display);font-style:italic;font-size:1.12rem;color:var(--muted);">${escapeHtml(encounter.subtitle)}</p>`
+          ? `<p class="instrument-context" style="font-family:var(--font-display);font-style:italic;font-size:1.15rem;color:var(--muted);">${escapeHtml(encounter.subtitle)}</p>`
           : ''
       }
       <p class="instrument-prompt">${escapeHtml(encounter.prompt || '')}</p>
@@ -160,15 +269,12 @@ function renderInstrumentShell(encounter, bodyHtml, hintText) {
       </div>
       <div class="instrument-footer">
         <span class="instrument-hint">${escapeHtml(hintText)}</span>
-        <span>${escapeHtml(encounter.citation || '')}</span>
+        <span></span>
       </div>
     </section>
   `;
 }
 
-/**
- * Draws an archival glass vessel on a DPR-scaled Canvas 2D element.
- */
 function drawVesselCanvas(canvas, { known, peeked, sampleVerdigris = 0, sampleSize = 12 }) {
   if (!canvas || typeof canvas.getContext !== 'function') return;
   const ctx = canvas.getContext('2d');
@@ -185,7 +291,6 @@ function drawVesselCanvas(canvas, { known, peeked, sampleVerdigris = 0, sampleSi
 
   ctx.clearRect(0, 0, cssW, cssH);
 
-  // Archival vessel contour
   const cx = cssW / 2;
   ctx.save();
   ctx.beginPath();
@@ -199,22 +304,19 @@ function drawVesselCanvas(canvas, { known, peeked, sampleVerdigris = 0, sampleSi
   ctx.fillStyle = known ? 'rgba(248, 246, 241, 0.92)' : 'rgba(232, 226, 213, 0.96)';
   ctx.fill();
   ctx.strokeStyle = '#171614';
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 1.25;
   ctx.stroke();
 
-  // Clip interior for marbles / veil
   ctx.save();
   ctx.clip();
 
   const cols = 10;
   const rows = 8;
-  let index = 0;
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
       const mx = cx - 44 + c * 9.8 + (r % 2 === 0 ? 0 : 3.2);
       const my = 126 - r * 9.6;
       if (known) {
-        // Exact alternating 50/50 mineral verdigris / vermilion-ochre layout
         const isVerdigris = (r + c) % 2 === 0;
         ctx.fillStyle = isVerdigris ? '#2A6F68' : '#C84B31';
         ctx.globalAlpha = 0.88;
@@ -225,13 +327,11 @@ function drawVesselCanvas(canvas, { known, peeked, sampleVerdigris = 0, sampleSi
       ctx.beginPath();
       ctx.arc(mx, my, 3.6, 0, Math.PI * 2);
       ctx.fill();
-      index += 1;
     }
   }
   ctx.globalAlpha = 1;
 
   if (!known) {
-    // Diagonal linen veil hatching
     ctx.strokeStyle = 'rgba(23, 22, 20, 0.16)';
     ctx.lineWidth = 1;
     for (let x = -80; x < cssW + 80; x += 9) {
@@ -241,7 +341,6 @@ function drawVesselCanvas(canvas, { known, peeked, sampleVerdigris = 0, sampleSi
       ctx.stroke();
     }
 
-    // Center question seal
     ctx.fillStyle = '#F4F1EA';
     ctx.strokeStyle = '#171614';
     ctx.lineWidth = 1;
@@ -255,7 +354,6 @@ function drawVesselCanvas(canvas, { known, peeked, sampleVerdigris = 0, sampleSi
     ctx.textBaseline = 'middle';
     ctx.fillText('?', cx, 85);
 
-    // If player paid to peek, show the 12 sampled marbles cleanly across the rim
     if (peeked) {
       const startX = cx - ((sampleSize - 1) * 9.5) / 2;
       for (let i = 0; i < sampleSize; i += 1) {
@@ -271,7 +369,6 @@ function drawVesselCanvas(canvas, { known, peeked, sampleVerdigris = 0, sampleSi
   }
   ctx.restore();
 
-  // Glass lip line
   ctx.strokeStyle = '#171614';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
@@ -282,14 +379,18 @@ function drawVesselCanvas(canvas, { known, peeked, sampleVerdigris = 0, sampleSi
 }
 
 /**
- * Renders the Prologue title sheet.
+ * Renders the Prologue title sheet with breathing iris, sound whisper, and live hesitation line.
  */
-export function renderPrologue(container, { hasSaved = false, savedSummary = null, onStart, onResume } = {}) {
+export function renderPrologue(
+  container,
+  { hasSaved = false, savedSummary = null, audioEnabled = false, onStart, onResume, onToggleAudio } = {}
+) {
   if (!container) return () => {};
 
   const startTime = performance.now();
   let pointerDistance = 0;
   let lastPt = null;
+  let hesitationTimer = null;
 
   function onPointerMove(event) {
     if (lastPt) {
@@ -300,37 +401,61 @@ export function renderPrologue(container, { hasSaved = false, savedSummary = nul
 
   container.innerHTML = `
     <section class="prologue view-enter">
-      <p class="prologue-eyebrow">An Archival Instrument of Mind &amp; Prediction</p>
-      <h1 class="prologue-title">NOESIS</h1>
-      <p class="prologue-subtitle">A mirror that predicts — and lets you watch it think.</p>
+      <p class="prologue-eyebrow">A Psychological Mind-Reading Game</p>
+      <div class="prologue-iris">
+        <h1 class="prologue-title">NOESIS</h1>
+      </div>
+      <p class="prologue-subtitle">I’m going to try to predict you. Try to prove I can’t.</p>
       <p class="prologue-lead">
-        Twelve calibrated instruments test how you weigh certainty against opacity, fairness against vigilance, and expectation against defiance. Every sealed forecast is locked with SHA-256 before you move — and every belief the machine forms sits open inside the Glass Box.
+        Twelve fast rounds across the table. Before every major choice, I seal my guess in wax — mathematically locked inside your browser before you blink. Break the seal and read what I thought.
       </p>
 
-      <div class="prologue-actions">
-        <button type="button" class="btn-primary" data-action="start-fresh">Enter the Instrument</button>
-        ${
-          hasSaved
-            ? `<button type="button" class="btn-ghost" data-action="resume-session">Resume Session</button>`
-            : ''
-        }
+      <div class="prologue-cta-wrap">
+        <div class="prologue-actions">
+          <button type="button" class="btn-primary" data-action="start-fresh">Sit Across the Table</button>
+          ${
+            hasSaved
+              ? `<button type="button" class="btn-ghost" data-action="resume-session">Resume Game</button>`
+              : ''
+          }
+        </div>
+        <button type="button" class="sound-whisper${audioEnabled ? ' is-active' : ''}" data-action="toggle-audio" aria-pressed="${String(audioEnabled)}">
+          <span>${audioEnabled ? '♪ Sound: On' : '♪ Sound: Off · Best with sound'}</span>
+        </button>
+        <p class="prologue-hesitation" id="prologue-hesitation" aria-live="polite"></p>
       </div>
 
       ${
         hasSaved && savedSummary
-          ? `<div class="prologue-meta"><span>Saved Locally: ${escapeHtml(savedSummary)}</span></div>`
-          : `<div class="prologue-meta"><span>7 Instrument Archetypes</span><span>·</span><span>SHA-256 Commitments</span><span>·</span><span>12 Latent Dimensions</span></div>`
+          ? `<div class="prologue-meta"><span>Saved on this device: ${escapeHtml(savedSummary)}</span></div>`
+          : `<div class="prologue-meta"><span>12 Rounds</span><span>·</span><span>Wax-Sealed Forecasts</span><span>·</span><span>Open Glass Box</span></div>`
       }
 
       <p class="privacy-pledge">
-        <strong>Privacy by architecture.</strong> Zero servers, zero trackers, zero outbound telemetry. All Bayesian inference, sequence modeling, and cryptographic proofs execute locally inside your browser and may be inspected or erased at any moment.
+        <strong>Private by design.</strong> No accounts, no servers, no trackers. Everything runs inside this tab and can be inspected or wiped anytime inside the Glass Box.
       </p>
     </section>
   `;
 
+  hesitationTimer = window.setTimeout(() => {
+    const el = container.querySelector('#prologue-hesitation');
+    if (el) {
+      el.textContent = 'Take your time. The quiet counts too.';
+      el.classList.add('is-visible');
+    }
+  }, 4200);
+
   function handleClick(event) {
     const btn = event.target.closest('[data-action]');
     if (!btn) return;
+    if (btn.dataset.action === 'toggle-audio') {
+      const next = Boolean(onToggleAudio?.());
+      btn.setAttribute('aria-pressed', String(next));
+      btn.classList.toggle('is-active', next);
+      const span = btn.querySelector('span');
+      if (span) span.textContent = next ? '♪ Sound: On' : '♪ Sound: Off · Best with sound';
+      return;
+    }
     const signal = {
       waitMs: Math.round(performance.now() - startTime),
       pointerDistance: Math.round(pointerDistance),
@@ -346,6 +471,7 @@ export function renderPrologue(container, { hasSaved = false, savedSummary = nul
   window.addEventListener('pointermove', onPointerMove, { passive: true });
 
   return () => {
+    if (hesitationTimer !== null) window.clearTimeout(hesitationTimer);
     container.removeEventListener('click', handleClick);
     window.removeEventListener('pointermove', onPointerMove);
   };
@@ -366,33 +492,37 @@ export function renderEncounter(container, encounter, handlers = {}, ctx = {}) {
     onPulse,
     onBurst,
     onSurprise,
+    onOutsmart,
+    onHeartbeat,
+    onHoverReversal,
+    onCardFocus,
+    onCardBlur,
   } = handlers;
 
   const visitedGlassBoxFn = typeof ctx.didVisitGlassBox === 'function' ? ctx.didVisitGlassBox : () => false;
 
   if (encounter.type === 'entropy_duel') {
-    return mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTick, onSurprise }, visitedGlassBoxFn);
+    return mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTick, onSurprise, onOutsmart }, visitedGlassBoxFn);
   }
   if (encounter.type === 'trust_game') {
-    return mountTrustGame(container, encounter, { onTrustRound, onSubmit, onTick }, visitedGlassBoxFn);
+    return mountTrustGame(container, encounter, { onTrustRound, onSubmit, onTick, onHoverReversal, onCardFocus, onCardBlur }, visitedGlassBoxFn);
   }
   if (encounter.type === 'ambiguity_vault') {
-    return mountAmbiguityVault(container, encounter, { onPeekVault, onSubmit, onTick }, visitedGlassBoxFn);
+    return mountAmbiguityVault(container, encounter, { onPeekVault, onSubmit, onTick, onHoverReversal, onCardFocus, onCardBlur }, visitedGlassBoxFn);
   }
   if (encounter.type === 'temporal_impulse') {
-    return mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst, onSurprise }, visitedGlassBoxFn);
+    return mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst, onSurprise, onHeartbeat }, visitedGlassBoxFn);
   }
   if (encounter.type === 'meta_intervention') {
-    return mountMetaIntervention(container, encounter, { onSubmit, onTick }, visitedGlassBoxFn);
+    return mountMetaIntervention(container, encounter, { onSubmit, onTick, onHoverReversal, onCardFocus, onCardBlur }, visitedGlassBoxFn);
   }
-  // tactile_dilemma & sealed_prediction share tactile choice plates + seal stamp
-  return mountChoiceInstrument(container, encounter, { onSubmit, onTick }, visitedGlassBoxFn);
+  return mountChoiceInstrument(container, encounter, { onSubmit, onTick, onHoverReversal, onCardFocus, onCardBlur }, visitedGlassBoxFn);
 }
 
-function mountChoiceInstrument(container, encounter, { onSubmit, onTick }, didVisitGlassBox) {
+function mountChoiceInstrument(container, encounter, { onSubmit, onTick, onHoverReversal, onCardFocus, onCardBlur }, didVisitGlassBox) {
   let submitted = false;
   const options = Array.isArray(encounter.options) ? encounter.options : [];
-  const sealHtml = renderSealStamp(encounter);
+  const envelopeHtml = renderEnvelope(encounter);
   const gridClass = options.length === 3 ? 'choice-grid is-three' : 'choice-grid';
 
   const cardsHtml = options
@@ -405,7 +535,7 @@ function mountChoiceInstrument(container, encounter, { onSubmit, onTick }, didVi
             <span class="choice-sub">${escapeHtml(opt.sub || '')}</span>
           </div>
           <div class="choice-hover-trace">
-            <span>Select plate ${escapeHtml(opt.key || idx + 1)}</span>
+            <span>Commit · Key ${escapeHtml(opt.key || idx + 1)}</span>
             <span>→</span>
           </div>
         </button>
@@ -415,11 +545,12 @@ function mountChoiceInstrument(container, encounter, { onSubmit, onTick }, didVi
 
   container.innerHTML = renderInstrumentShell(
     encounter,
-    `${sealHtml}<div class="${gridClass}">${cardsHtml}</div>`,
-    'Keys: 1 / 2 or Arrow keys · Glass Box available anytime'
+    `${envelopeHtml}<div class="${gridClass}">${cardsHtml}</div>`,
+    'Keys: 1 / 2 or Arrow keys'
   );
 
-  const tracker = createPointerTracker(container.querySelector('.instrument-body'));
+  const tracker = createPointerTracker(container.querySelector('.instrument-body'), { onHoverReversal });
+  const detachTilt = attachCardTiltAndTether(container, { onCardFocus, onCardBlur });
 
   function commitChoice(optionId, btnEl) {
     if (submitted || !optionId) return;
@@ -429,8 +560,8 @@ function mountChoiceInstrument(container, encounter, { onSubmit, onTick }, didVi
     container.querySelectorAll('.choice-card').forEach((el) => {
       el.disabled = true;
     });
-    const telemetry = tracker.snapshot(didVisitGlassBox());
-    onSubmit?.({ choice: optionId }, telemetry);
+    onCardBlur?.();
+    onSubmit?.({ choice: optionId }, tracker.snapshot(didVisitGlassBox()));
   }
 
   function handleClick(event) {
@@ -444,7 +575,7 @@ function mountChoiceInstrument(container, encounter, { onSubmit, onTick }, didVi
   }
 
   function handleKeyDown(event) {
-    if (submitted || event.target.closest('#glassbox-drawer') || document.getElementById('glassbox-drawer')?.getAttribute('aria-hidden') === 'false') return;
+    if (submitted || isDrawerOpen() || event.target.closest('summary, details')) return;
     if (event.key === '1' && options[0]) {
       event.preventDefault();
       commitChoice(options[0].id, container.querySelector(`[data-option-id="${options[0].id}"]`));
@@ -463,6 +594,7 @@ function mountChoiceInstrument(container, encounter, { onSubmit, onTick }, didVi
   document.addEventListener('keydown', handleKeyDown);
 
   return () => {
+    detachTilt();
     tracker.destroy();
     container.removeEventListener('click', handleClick);
     container.removeEventListener('pointerover', handlePointerOver);
@@ -470,17 +602,29 @@ function mountChoiceInstrument(container, encounter, { onSubmit, onTick }, didVi
   };
 }
 
-function mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTick, onSurprise }, didVisitGlassBox) {
+function mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTick, onSurprise, onOutsmart }, didVisitGlassBox) {
   let finished = false;
   let timerId = null;
   const total = Number(encounter.totalRounds || 14);
   const existingRounds = Array.isArray(encounter.entropyState?.rounds) ? [...encounter.entropyState.rounds] : [];
-  let lastFeedback = 'Press LEFT or RIGHT to start the Markov stream.';
+  let lastFeedback = 'Make your first move. Try to act like a fair coin.';
   let lastClass = '';
-
+  let playerStreak = 0;
+  let machineStreak = 0;
   const startTime = performance.now();
 
-  function renderDuel() {
+  // Recompute streaks if resuming mid-duel
+  for (const r of existingRounds) {
+    if (r.matched) {
+      machineStreak += 1;
+      playerStreak = 0;
+    } else {
+      playerStreak += 1;
+      machineStreak = 0;
+    }
+  }
+
+  function renderDuel(flashLast = false) {
     const doneCount = existingRounds.length;
     const sysHits = existingRounds.filter((r) => r.matched).length;
     const streakBreaks = existingRounds.filter((r) => r.streakBroke).length;
@@ -488,13 +632,20 @@ function mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTi
     const acc = doneCount > 0 ? Math.round((sysHits / doneCount) * 100) : 0;
     const entropyBits = latest ? Number(latest.runningEntropy).toFixed(2) : '—';
 
+    const streakBadge =
+      machineStreak >= 2
+        ? `<span class="streak-pill is-hunted">NOESIS streak ×${machineStreak}</span>`
+        : playerStreak >= 2
+          ? `<span class="streak-pill is-hot">Slipping it ×${playerStreak}</span>`
+          : '';
+
     const cellsHtml = Array.from({ length: total }, (_, idx) => {
       const r = existingRounds[idx];
       if (!r) {
         return `<div class="duel-cell${idx === doneCount ? ' is-current' : ''}"><span>${idx + 1}</span></div>`;
       }
       const cls = r.matched ? 'is-match' : 'is-outsmart';
-      const shock = r.streakBroke && idx === doneCount - 1 ? ' is-shock' : '';
+      const shock = flashLast && idx === doneCount - 1 ? (r.streakBroke ? ' is-shock entropy-hit-flash is-outsmart' : ' entropy-hit-flash') : '';
       return `
         <div class="duel-cell ${cls}${shock}" title="Move ${escapeHtml(r.symbol)} · NOESIS predicted ${escapeHtml(r.predicted)}">
           <span>${escapeHtml(r.symbol)}</span>
@@ -514,12 +665,12 @@ function mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTi
               <div class="duel-meter-bar"><div class="duel-meter-fill" style="width:${(doneCount / total) * 100}%"></div></div>
             </div>
             <div class="duel-meter">
-              <span class="duel-meter-label">Machine Hits</span>
+              <span class="duel-meter-label">Read Rate</span>
               <span class="duel-meter-value">${doneCount > 0 ? `${acc}%` : '—'}</span>
               <div class="duel-meter-bar"><div class="duel-meter-fill" style="width:${doneCount > 0 ? acc : 0}%;background:${acc >= 58 ? 'var(--vermilion)' : 'var(--verdigris)'}"></div></div>
             </div>
             <div class="duel-meter">
-              <span class="duel-meter-label">Shannon Entropy</span>
+              <span class="duel-meter-label">Chaos Score</span>
               <span class="duel-meter-value">${entropyBits}${latest ? ' b' : ''}</span>
               <div class="duel-meter-bar"><div class="duel-meter-fill" style="width:${latest ? Math.min(100, Number(latest.runningEntropy) * 100) : 0}%;background:var(--verdigris)"></div></div>
             </div>
@@ -529,6 +680,8 @@ function mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTi
               <div class="duel-meter-bar"><div class="duel-meter-fill" style="width:${Math.min(100, streakBreaks * 20)}%;background:var(--ink)"></div></div>
             </div>
           </div>
+
+          ${streakBadge ? `<div style="display:flex;justify-content:flex-end;">${streakBadge}</div>` : ''}
 
           <div class="duel-strip" aria-label="Round history: your move above NOESIS forecast">
             ${cellsHtml}
@@ -548,7 +701,7 @@ function mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTi
           </div>
         </div>
       `,
-      'Top letter = your move · Bottom letter = NOESIS forecast · 1.00 bits/move = fair coin'
+      'Top = your move · Bottom = my guess · 1.00 b = pure coin flip'
     );
   }
 
@@ -559,21 +712,30 @@ function mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTi
     if (!round) return;
     existingRounds.push(round);
 
+    if (round.matched) {
+      machineStreak += 1;
+      playerStreak = 0;
+    } else {
+      playerStreak += 1;
+      machineStreak = 0;
+    }
+
     if (round.streakBroke) {
       lastClass = 'is-outsmart';
-      lastFeedback = `Streak broken — NOESIS leaned ${round.predicted} (${Math.round(round.confidence * 100)}% conf) and you emitted ${round.symbol}.`;
-      onSurprise?.(0.95);
+      lastFeedback = `BROKEN — I leaned ${round.predicted} (${Math.round(round.confidence * 100)}% sure) and you threw ${round.symbol}.`;
+      onOutsmart?.();
     } else if (round.matched) {
       lastClass = 'is-match';
-      lastFeedback = `Machine matched ${round.symbol} via ${round.dominantMechanism || 'Markov rhythm'}.`;
+      lastFeedback = machineStreak >= 2 ? `Got you again (${round.symbol}). ${machineStreak} in a row.` : `Read ${round.symbol}. I caught that rhythm.`;
+      if (machineStreak >= 3) onSurprise?.(0.6);
     } else {
       lastClass = 'is-outsmart';
-      lastFeedback = `Missed — predicted ${round.predicted}, received ${round.symbol}.`;
+      lastFeedback = `Missed — guessed ${round.predicted}, got ${round.symbol}.`;
     }
 
     if (round.done || existingRounds.length >= total) {
       finished = true;
-      renderDuel();
+      renderDuel(true);
       timerId = window.setTimeout(() => {
         onSubmit?.({}, {
           latencyMs: Math.round(performance.now() - startTime),
@@ -585,7 +747,7 @@ function mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTi
       return;
     }
 
-    renderDuel();
+    renderDuel(true);
   }
 
   function handleClick(event) {
@@ -594,7 +756,7 @@ function mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTi
   }
 
   function handleKeyDown(event) {
-    if (finished || document.getElementById('glassbox-drawer')?.getAttribute('aria-hidden') === 'false') return;
+    if (finished || isDrawerOpen()) return;
     if (event.key === 'ArrowLeft' || event.key === '1' || event.key === 'l' || event.key === 'L') {
       event.preventDefault();
       step('L');
@@ -604,7 +766,7 @@ function mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTi
     }
   }
 
-  renderDuel();
+  renderDuel(false);
   container.addEventListener('click', handleClick);
   document.addEventListener('keydown', handleKeyDown);
 
@@ -622,15 +784,17 @@ function mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTi
   };
 }
 
-function mountTrustGame(container, encounter, { onTrustRound, onSubmit, onTick }, didVisitGlassBox) {
+function mountTrustGame(container, encounter, { onTrustRound, onSubmit, onTick, onHoverReversal, onCardFocus, onCardBlur }, didVisitGlassBox) {
   let finished = false;
   let timerId = null;
   const totalRounds = Number(encounter.totalRounds || 5);
   const rounds = Array.isArray(encounter.trustState?.rounds) ? [...encounter.trustState.rounds] : [];
   const options = Array.isArray(encounter.options) ? encounter.options : [];
-  const tracker = createPointerTracker(container);
+  const tracker = createPointerTracker(container, { onHoverReversal });
+  let detachTilt = () => {};
 
   function renderLedger() {
+    detachTilt();
     const playerTotal = rounds.reduce((acc, r) => acc + r.playerPayoff, 0);
     const otherTotal = rounds.reduce((acc, r) => acc + r.counterpartPayoff, 0);
     const rowsHtml = Array.from({ length: totalRounds }, (_, i) => {
@@ -639,7 +803,7 @@ function mountTrustGame(container, encounter, { onTrustRound, onSubmit, onTick }
         return `
           <div class="ledger-round${i === rounds.length ? ' is-current' : ''}">
             <span>Rd ${i + 1}</span>
-            <span style="color:var(--muted-light);">${i === rounds.length ? 'Awaiting move…' : '—'}</span>
+            <span style="color:var(--muted-light);">${i === rounds.length ? 'Your move…' : '—'}</span>
             <span style="color:var(--muted-light);">—</span>
             <span style="color:var(--muted-light);">—</span>
           </div>
@@ -679,7 +843,7 @@ function mountTrustGame(container, encounter, { onTrustRound, onSubmit, onTick }
         <table class="ledger-table" aria-label="Round payoff matrix (Your credits / Counterpart credits)">
           <thead>
             <tr>
-              <th>Your Action</th>
+              <th>Your Move</th>
               <th>If Returned</th>
               <th>If Withheld</th>
             </tr>
@@ -706,9 +870,9 @@ function mountTrustGame(container, encounter, { onTrustRound, onSubmit, onTick }
         <div class="ledger-rounds">
           <div class="ledger-round" style="border-bottom:1px solid var(--ink);color:var(--muted);font-size:0.68rem;letter-spacing:0.12em;text-transform:uppercase;">
             <span>Round</span>
-            <span>Your Total: ${playerTotal}</span>
-            <span>Other Total: ${otherTotal}</span>
-            <span>Delta</span>
+            <span>You: ${playerTotal}</span>
+            <span>Them: ${otherTotal}</span>
+            <span>Pay</span>
           </div>
           ${rowsHtml}
         </div>
@@ -716,12 +880,14 @@ function mountTrustGame(container, encounter, { onTrustRound, onSubmit, onTick }
         <div class="ledger-actions">${actionsHtml}</div>
         ${
           finished
-            ? `<div class="ledger-reveal">Round ${totalRounds} recorded. Revealing counterpart’s hidden strategy rule…</div>`
+            ? `<div class="ledger-reveal">All ${totalRounds} rounds locked. Turning over their rule card…</div>`
             : ''
         }
       `,
-      'Keys: 1 (Entrust) · 2 (Split) · 3 (Take) · Rule reveals after Round 5'
+      'Keys: 1 (Entrust) · 2 (Split) · 3 (Take) · Rule flips after Round 5'
     );
+
+    detachTilt = attachCardTiltAndTether(container, { onCardFocus, onCardBlur });
   }
 
   function playAction(action) {
@@ -747,8 +913,13 @@ function mountTrustGame(container, encounter, { onTrustRound, onSubmit, onTick }
     if (btn) playAction(btn.dataset.trustAction);
   }
 
+  function handlePointerOver(event) {
+    const btn = event.target.closest('[data-trust-action]');
+    if (btn) tracker.recordHover(btn.dataset.trustAction);
+  }
+
   function handleKeyDown(event) {
-    if (finished || document.getElementById('glassbox-drawer')?.getAttribute('aria-hidden') === 'false') return;
+    if (finished || isDrawerOpen()) return;
     if (event.key === '1') {
       event.preventDefault();
       playAction('entrust');
@@ -763,26 +934,31 @@ function mountTrustGame(container, encounter, { onTrustRound, onSubmit, onTick }
 
   renderLedger();
   container.addEventListener('click', handleClick);
+  container.addEventListener('pointerover', handlePointerOver);
   document.addEventListener('keydown', handleKeyDown);
 
   return () => {
+    detachTilt();
     tracker.destroy();
     if (timerId !== null) window.clearTimeout(timerId);
     container.removeEventListener('click', handleClick);
+    container.removeEventListener('pointerover', handlePointerOver);
     document.removeEventListener('keydown', handleKeyDown);
   };
 }
 
-function mountAmbiguityVault(container, encounter, { onPeekVault, onSubmit, onTick }, didVisitGlassBox) {
+function mountAmbiguityVault(container, encounter, { onPeekVault, onSubmit, onTick, onHoverReversal, onCardFocus, onCardBlur }, didVisitGlassBox) {
   let submitted = false;
   let peeked = Boolean(encounter.veiledState?.peeked);
   let sampleVerdigris = Number(encounter.veiledState?.sampleVerdigris ?? 0);
   let sampleSize = Number(encounter.veiledState?.sampleSize ?? 12);
   let peekedSampleKnown = peeked;
-  const sealHtml = renderSealStamp(encounter);
-  const tracker = createPointerTracker(container);
+  const envelopeHtml = renderEnvelope(encounter);
+  const tracker = createPointerTracker(container, { onHoverReversal });
+  let detachTilt = () => {};
 
   function renderVault() {
+    detachTilt();
     const prizeText = escapeHtml(Number(encounter.prize || 1000).toLocaleString('en-US'));
     const veiledAria = peekedSampleKnown
       ? `Choose Vessel II — Veiled unknown distribution, sampled ${escapeHtml(sampleVerdigris)} of ${escapeHtml(sampleSize)} Verdigris, Verdigris draw pays +${prizeText}`
@@ -793,14 +969,14 @@ function mountAmbiguityVault(container, encounter, { onPeekVault, onSubmit, onTi
       encounter,
       `
         <div class="urn-stage">
-          ${sealHtml}
+          ${envelopeHtml}
           <div class="urn-pair">
             <button type="button" class="urn-card is-known" data-urn="known" aria-label="${knownAria}" ${submitted ? 'disabled' : ''}>
               <canvas class="urn-canvas" id="urn-known-canvas" aria-hidden="true"></canvas>
               <span class="choice-key">1</span>
               <span class="urn-title">Vessel I · Known</span>
               <span class="urn-ratio">50 Verdigris · 50 Vermilion</span>
-              <span class="choice-sub">Verdigris draw pays +${prizeText}</span>
+              <span class="choice-sub">Verdigris pays +${prizeText}</span>
             </button>
 
             <button type="button" class="urn-card is-veiled" data-urn="veiled" aria-label="${veiledAria}" ${submitted ? 'disabled' : ''}>
@@ -810,17 +986,17 @@ function mountAmbiguityVault(container, encounter, { onPeekVault, onSubmit, onTi
               <span class="urn-ratio">${
                 peekedSampleKnown
                   ? `Sampled ${escapeHtml(sampleVerdigris)}/${escapeHtml(sampleSize)} Verdigris`
-                  : '100 Marbles · Undisclosed Split'
+                  : '100 Marbles · Unknown Split'
               }</span>
-              <span class="choice-sub">Verdigris draw pays +${prizeText}</span>
+              <span class="choice-sub">Verdigris pays +${prizeText}</span>
             </button>
           </div>
 
           <div class="urn-peek">
             ${
               peekedSampleKnown
-                ? `<span class="urn-peek-result">Inspection paid (−${escapeHtml(encounter.peekCost)} credits): ${sampleVerdigris} Verdigris, ${sampleSize - sampleVerdigris} Vermilion in 12-marble draw.</span>`
-                : `<span>Curious before committing? Draw a 12-marble sample from Vessel II.</span>
+                ? `<span class="urn-peek-result">Peeking cost −${escapeHtml(encounter.peekCost)}: you saw ${escapeHtml(sampleVerdigris)} Verdigris, ${escapeHtml(sampleSize - sampleVerdigris)} Vermilion.</span>`
+                : `<span>Hate guessing blind? Buy a 12-marble glimpse inside Vessel II.</span>
                    <button type="button" class="btn-ghost btn-sm" data-action="peek-vault">Pay ${escapeHtml(encounter.peekCost)} to Peek</button>`
             }
           </div>
@@ -836,6 +1012,7 @@ function mountAmbiguityVault(container, encounter, { onPeekVault, onSubmit, onTi
       sampleVerdigris,
       sampleSize,
     });
+    detachTilt = attachCardTiltAndTether(container, { onCardFocus, onCardBlur });
   }
 
   function choose(choice, cardEl) {
@@ -846,6 +1023,7 @@ function mountAmbiguityVault(container, encounter, { onPeekVault, onSubmit, onTi
     container.querySelectorAll('button').forEach((b) => {
       b.disabled = true;
     });
+    onCardBlur?.();
     onSubmit?.({ choice, peeked }, tracker.snapshot(didVisitGlassBox()));
   }
 
@@ -878,7 +1056,7 @@ function mountAmbiguityVault(container, encounter, { onPeekVault, onSubmit, onTi
   }
 
   function handleKeyDown(event) {
-    if (submitted || document.getElementById('glassbox-drawer')?.getAttribute('aria-hidden') === 'false') return;
+    if (submitted || isDrawerOpen() || event.target.closest('summary, details')) return;
     if (event.key === '1') {
       event.preventDefault();
       choose('known', container.querySelector('[data-urn="known"]'));
@@ -897,6 +1075,7 @@ function mountAmbiguityVault(container, encounter, { onPeekVault, onSubmit, onTi
   document.addEventListener('keydown', handleKeyDown);
 
   return () => {
+    detachTilt();
     tracker.destroy();
     container.removeEventListener('click', handleClick);
     container.removeEventListener('pointerover', handlePointerOver);
@@ -904,24 +1083,24 @@ function mountAmbiguityVault(container, encounter, { onPeekVault, onSubmit, onTi
   };
 }
 
-function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst, onSurprise }, didVisitGlassBox) {
+function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst, onSurprise, onHeartbeat }, didVisitGlassBox) {
   const totalRounds = Number(encounter.totalRounds || 4);
   const thresholds = Array.isArray(encounter.burstThresholds) ? encounter.burstThresholds : [0.65, 0.55, 0.72, 0.6];
   const results = [];
   let roundIdx = 0;
-  let phase = 'idle'; // 'idle' | 'expanding' | 'paused' | 'done'
+  let phase = 'idle';
   let ratio = 0.06;
   let rafId = null;
   let lastFrame = 0;
   let pulseStep = 0;
   let pauseTimer = null;
-  let message = 'Press Begin (or Space) to expand Ring 1. Stop before the tension breaks.';
+  let message = 'Press Begin (or Space) to expand Ring 1. Bank before it snaps.';
   const startTime = performance.now();
 
   container.innerHTML = renderInstrumentShell(
     encounter,
     `
-      <div class="aperture-stage">
+      <div class="aperture-stage" id="ap-stage">
         <canvas class="aperture-canvas" id="aperture-live-canvas" aria-label="Expanding ink aperture ring"></canvas>
         <div class="aperture-readout">
           <div>
@@ -933,7 +1112,7 @@ function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst
             <span class="aperture-readout-value" id="ap-ratio">6%</span>
           </div>
           <div>
-            <span class="aperture-readout-label">Total Banked</span>
+            <span class="aperture-readout-label">Banked</span>
             <span class="aperture-readout-value" id="ap-banked">0</span>
           </div>
         </div>
@@ -944,9 +1123,10 @@ function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst
         <div class="aperture-rounds" id="ap-rounds"></div>
       </div>
     `,
-    'Spacebar or button to expand & stop · Unannounced snap threshold per ring'
+    'Spacebar or button to expand & bank · Every ring snaps somewhere different'
   );
 
+  const stageEl = container.querySelector('#ap-stage');
   const canvas = container.querySelector('#aperture-live-canvas');
   const ctx = canvas?.getContext('2d');
   const stakeEl = container.querySelector('#ap-stake');
@@ -973,6 +1153,7 @@ function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst
     if (ratioEl) ratioEl.textContent = `${Math.round(ratio * 100)}%`;
     if (bankedEl) bankedEl.textContent = banked.toLocaleString('en-US');
     if (msgEl) msgEl.textContent = message;
+    stageEl?.classList.toggle('is-danger', phase === 'expanding' && ratio >= 0.62);
 
     if (mainBtn) {
       if (phase === 'idle') {
@@ -983,7 +1164,7 @@ function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst
         mainBtn.textContent = 'STOP & BANK';
       } else if (phase === 'paused') {
         mainBtn.disabled = true;
-        mainBtn.textContent = roundIdx < totalRounds ? `Preparing Ring ${roundIdx + 1}…` : 'Compiling Result…';
+        mainBtn.textContent = roundIdx < totalRounds ? `Arming Ring ${roundIdx + 1}…` : 'Breaking open verdict…';
       } else {
         mainBtn.disabled = true;
         mainBtn.textContent = 'Complete';
@@ -1011,14 +1192,12 @@ function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst
     const maxR = 112;
     const curR = 18 + ratio * (maxR - 18);
 
-    // Outer calibration bezel
     ctx.strokeStyle = '#CFC9BC';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Subtle ticks
     for (let i = 0; i < 24; i += 1) {
       const a = (i / 24) * Math.PI * 2;
       const r0 = maxR - (i % 6 === 0 ? 8 : 4);
@@ -1030,44 +1209,41 @@ function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst
     }
 
     if (snapped) {
-      // Fracture ring on ink snap
       ctx.strokeStyle = '#C84B31';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       for (let i = 0; i < 12; i += 1) {
         const a0 = (i / 12) * Math.PI * 2 + 0.08;
         const a1 = a0 + 0.34;
-        const shift = (i % 2 === 0 ? 1 : -1) * 7;
+        const shift = (i % 2 === 0 ? 1 : -1) * 8;
         ctx.beginPath();
         ctx.arc(cx, cy, curR + shift, a0, a1);
         ctx.stroke();
       }
       ctx.fillStyle = '#9C341F';
-      ctx.font = '600 18px "Cormorant Garamond", Georgia, serif';
+      ctx.font = '600 20px "Cormorant Garamond", Georgia, serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('SNAPPED', cx, cy);
       return;
     }
 
-    // Active aperture fill & ink stroke transitioning calmly toward vermilion
-    const strokeCol = ratio > 0.72 ? '#C84B31' : ratio > 0.48 ? '#8D4932' : '#171614';
+    const strokeCol = ratio > 0.68 ? '#C84B31' : ratio > 0.45 ? '#8D4932' : '#171614';
     ctx.fillStyle =
-      ratio > 0.72
-        ? 'rgba(200, 75, 49, 0.14)'
-        : ratio > 0.48
-          ? 'rgba(200, 75, 49, 0.07)'
+      ratio > 0.68
+        ? 'rgba(200, 75, 49, 0.16)'
+        : ratio > 0.45
+          ? 'rgba(200, 75, 49, 0.08)'
           : 'rgba(42, 111, 104, 0.09)';
     ctx.beginPath();
     ctx.arc(cx, cy, curR, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = strokeCol;
-    ctx.lineWidth = 1.6 + ratio * 1.1;
+    ctx.lineWidth = 1.6 + ratio * 1.25;
     ctx.beginPath();
     ctx.arc(cx, cy, curR, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Inner value readout
     ctx.fillStyle = '#171614';
     ctx.font = '500 22px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
@@ -1086,10 +1262,13 @@ function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst
 
     if (burst) {
       onBurst?.();
-      onSurprise?.(0.9);
-      message = `Ring ${roundIdx + 1} snapped at ${Math.round(clampedStop * 100)}%. Payout forfeited.`;
+      onSurprise?.(0.95);
+      stageEl?.classList.remove('stage-shake');
+      void stageEl?.offsetWidth;
+      stageEl?.classList.add('stage-shake');
+      message = `SNAPPED at ${Math.round(clampedStop * 100)}%. Pot gone.`;
     } else {
-      message = `Ring ${roundIdx + 1} banked +${payout} at ${Math.round(clampedStop * 100)}%.`;
+      message = `Banked +${payout} at ${Math.round(clampedStop * 100)}%.`;
     }
 
     roundIdx += 1;
@@ -1112,7 +1291,7 @@ function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst
         ratio = 0.06;
         pulseStep = 0;
         phase = 'idle';
-        message = `Ring ${roundIdx + 1} armed.${burst ? ' Watch whether you chase or retreat.' : ''}`;
+        message = `Ring ${roundIdx + 1} armed.${burst ? ' Do you chase it back — or flinch?' : ''}`;
         drawAperture(false);
         updateHud();
       }
@@ -1123,11 +1302,11 @@ function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst
     if (phase !== 'expanding') return;
     const dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1000) : 0.016;
     lastFrame = now;
-    // Steady progressive tension curve ~4.5s from 6% to 100%
     ratio += dt * (0.205 + ratio * 0.08);
     if (Math.floor(ratio * 12) > pulseStep) {
       pulseStep = Math.floor(ratio * 12);
       onPulse?.(ratio);
+      if (ratio >= 0.62) onHeartbeat?.(ratio);
     }
 
     const threshold = thresholds[roundIdx] ?? 0.65;
@@ -1146,7 +1325,7 @@ function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst
     if (phase === 'idle') {
       phase = 'expanding';
       lastFrame = 0;
-      message = 'Expanding — stop whenever the risk feels heavy.';
+      message = 'Hold your nerve — or bank before it breaks.';
       updateHud();
       rafId = window.requestAnimationFrame(stepFrame);
     } else if (phase === 'expanding') {
@@ -1155,7 +1334,7 @@ function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst
   }
 
   function handleKeyDown(event) {
-    if (document.getElementById('glassbox-drawer')?.getAttribute('aria-hidden') === 'false') return;
+    if (isDrawerOpen()) return;
     if (event.key === ' ' || event.key === 'Enter') {
       if (event.target.closest('button') && event.target !== mainBtn) return;
       event.preventDefault();
@@ -1189,35 +1368,34 @@ function renderGhostPathSvg(hoverPath, metaContext) {
     const end = path[path.length - 1];
     const dots = path
       .filter((_, i) => i % 4 === 0)
-      .map((pt) => `<circle cx="${sx(pt.x)}" cy="${sy(pt.y)}" r="2.2" fill="#C84B31" opacity="0.55" />`)
+      .map((pt) => `<circle cx="${sx(pt.x)}" cy="${sy(pt.y)}" r="2.2" fill="#C84B31" opacity="0.58" />`)
       .join('');
 
     return `
       <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Replay of your actual captured hover path during peak hesitation">
         <line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" stroke="#E3DDD0" stroke-width="1" stroke-dasharray="3 5" />
         <line x1="${w / 2}" y1="0" x2="${w / 2}" y2="${h}" stroke="#E3DDD0" stroke-width="1" stroke-dasharray="3 5" />
-        <path d="${d}" fill="none" stroke="#171614" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.8" />
+        <path d="${d}" fill="none" stroke="#171614" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" opacity="0.82" />
         ${dots}
         <circle cx="${sx(start.x)}" cy="${sy(start.y)}" r="4" fill="#2A6F68" />
         <circle cx="${sx(end.x)}" cy="${sy(end.y)}" r="5" fill="#C84B31" />
-        <text x="12" y="${h - 10}" font-family="IBM Plex Mono, monospace" font-size="10" fill="#5E5950">Captured trail (${path.length} pts · ${metaContext?.hoverChanges ?? 0} switches)</text>
+        <text x="12" y="${h - 10}" font-family="IBM Plex Mono, monospace" font-size="10" fill="#5E5950">Watch how you hesitated · ${escapeHtml(metaContext?.hoverChanges ?? 0)} switch${metaContext?.hoverChanges === 1 ? '' : 'es'}</text>
       </svg>
     `;
   }
 
   return `
     <div style="text-align:center;padding:1.5rem;font-family:var(--font-mono);font-size:0.76rem;color:var(--muted);">
-      Keyboard-driven choice recorded (${metaContext?.latencyMs ? `${(metaContext.latencyMs / 1000).toFixed(1)}s pause` : 'no mouse sweep captured'}).
+      No mouse trail — keyboard strike (${metaContext?.latencyMs ? `${(metaContext.latencyMs / 1000).toFixed(1)}s pause` : 'instant decision'}).
     </div>
   `;
 }
 
-function mountMetaIntervention(container, encounter, { onSubmit, onTick }, didVisitGlassBox) {
+function mountMetaIntervention(container, encounter, { onSubmit, onTick, onHoverReversal, onCardFocus, onCardBlur }, didVisitGlassBox) {
   let submitted = false;
   const subtype = encounter.subtype;
-  const sealHtml = renderSealStamp(encounter);
+  const envelopeHtml = renderEnvelope(encounter);
   const rawOptions = Array.isArray(encounter.options) ? encounter.options : [];
-  // Intentionally swap plate positions for inverted_ui fourth-wall test
   const displayedOptions = subtype === 'inverted_ui' && rawOptions.length === 2 ? [rawOptions[1], rawOptions[0]] : rawOptions;
 
   let prefixHtml = '';
@@ -1230,13 +1408,14 @@ function mountMetaIntervention(container, encounter, { onSubmit, onTick }, didVi
   } else if (subtype === 'inverted_ui') {
     prefixHtml = `
       <div class="inverted-notice">
-        Notice: plate positions were intentionally reversed (Key 2 sits on the left, Key 1 sits on the right).
+        Look closely — I swapped left and right on purpose. Let’s see whether your eyes beat your thumb.
       </div>
     `;
   } else if (subtype === 'self_audit') {
+    const plainTrait = TRAIT_PLAIN_NAMES[encounter.metaContext?.focusTrait] || String(encounter.metaContext?.focusTrait || 'trait');
     prefixHtml = `
       <div class="inverted-notice" style="border-left-color:var(--ink);background:rgba(23,22,20,0.05);color:var(--ink-soft);">
-        Focus dimension: <strong>${escapeHtml(String(encounter.metaContext?.focusTrait || '').replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()))}</strong> · ${escapeHtml(encounter.metaContext?.evidenceCount ?? 0)} prior observations recorded locally.
+        Mirror check: <strong>${escapeHtml(plainTrait)}</strong> · ${escapeHtml(encounter.metaContext?.evidenceCount ?? 0)} clues gathered so far.
       </div>
     `;
   }
@@ -1252,7 +1431,7 @@ function mountMetaIntervention(container, encounter, { onSubmit, onTick }, didVi
             <span class="choice-sub">${escapeHtml(opt.sub || '')}</span>
           </div>
           <div class="choice-hover-trace">
-            <span>${subtype === 'inverted_ui' ? 'Reversed placement' : `Select plate ${escapeHtml(opt.key || '')}`}</span>
+            <span>${subtype === 'inverted_ui' ? 'Swapped position' : `Key ${escapeHtml(opt.key || '')}`}</span>
             <span>→</span>
           </div>
         </button>
@@ -1264,15 +1443,16 @@ function mountMetaIntervention(container, encounter, { onSubmit, onTick }, didVi
     encounter,
     `
       <div class="meta-frame">
-        ${sealHtml}
+        ${envelopeHtml}
         ${prefixHtml}
         <div class="${gridClass}">${cardsHtml}</div>
       </div>
     `,
-    'Fourth-wall breach · Keys: 1 / 2 match each plate’s labeled key'
+    'Off the record · Keys match each plate’s labeled number'
   );
 
-  const tracker = createPointerTracker(container.querySelector('.meta-frame'));
+  const tracker = createPointerTracker(container.querySelector('.meta-frame'), { onHoverReversal });
+  const detachTilt = attachCardTiltAndTether(container, { onCardFocus, onCardBlur });
 
   function commit(id, el) {
     if (submitted || !id) return;
@@ -1282,6 +1462,7 @@ function mountMetaIntervention(container, encounter, { onSubmit, onTick }, didVi
     container.querySelectorAll('.choice-card').forEach((c) => {
       c.disabled = true;
     });
+    onCardBlur?.();
     onSubmit?.({ choice: id }, tracker.snapshot(didVisitGlassBox()));
   }
 
@@ -1296,7 +1477,7 @@ function mountMetaIntervention(container, encounter, { onSubmit, onTick }, didVi
   }
 
   function handleKeyDown(event) {
-    if (submitted || document.getElementById('glassbox-drawer')?.getAttribute('aria-hidden') === 'false') return;
+    if (submitted || isDrawerOpen() || event.target.closest('summary, details')) return;
     const match = rawOptions.find((o) => String(o.key) === event.key);
     if (match) {
       event.preventDefault();
@@ -1309,6 +1490,7 @@ function mountMetaIntervention(container, encounter, { onSubmit, onTick }, didVi
   document.addEventListener('keydown', handleKeyDown);
 
   return () => {
+    detachTilt();
     tracker.destroy();
     container.removeEventListener('click', handleClick);
     container.removeEventListener('pointerover', handlePointerOver);
@@ -1316,162 +1498,254 @@ function mountMetaIntervention(container, encounter, { onSubmit, onTick }, didVi
   };
 }
 
+function resolveVerdictVisuals(reveal) {
+  const tag = reveal.verdictTag;
+  if (tag === 'bluff' || reveal.bluffed) {
+    return { cls: 'is-bluff', stamp: reveal.verdictStamp || 'DOUBLE BLUFF.', pulse: 'is-matched' };
+  }
+  if (tag === 'caught') {
+    return { cls: 'is-caught', stamp: reveal.verdictStamp || 'CAUGHT.', pulse: 'is-matched' };
+  }
+  if (tag === 'outsmarted' || reveal.outsmarted) {
+    return { cls: 'is-outsmarted', stamp: reveal.verdictStamp || 'OUTSMARTED.', pulse: 'is-outsmarted' };
+  }
+  if (tag === 'aligned') {
+    return { cls: 'is-aligned', stamp: reveal.verdictStamp || 'NO DRIFT.', pulse: 'is-outsmarted' };
+  }
+  if (tag === 'unreadable') {
+    return { cls: 'is-unreadable', stamp: reveal.verdictStamp || 'UNREADABLE.', pulse: 'is-outsmarted' };
+  }
+  if (reveal.matched) {
+    return { cls: 'is-caught', stamp: reveal.verdictStamp || 'READ YOU.', pulse: 'is-matched' };
+  }
+  return { cls: 'is-outsmarted', stamp: reveal.verdictStamp || 'SLIPPED.', pulse: 'is-outsmarted' };
+}
+
 /**
- * Renders the crisp cryptographic reveal & interpretation panel after any encounter.
+ * Dramatic cracking-wax-seal suspense beat -> 3D card flip -> letterpress ink stamp reveal.
  */
-export function renderReveal(container, reveal, { onContinue, onOpenGlassBox } = {}) {
+export function renderReveal(
+  container,
+  reveal,
+  { onContinue, onOpenGlassBox, onEnvelopeOpen, onStampSlam, skipSuspense = false } = {}
+) {
   if (!container || !reveal) return () => {};
 
-  const panelCls = reveal.outsmarted ? 'is-outsmarted' : reveal.matched ? 'is-matched' : '';
-  const badgeCls = reveal.bluffed
-    ? 'is-bluff'
-    : reveal.outsmarted
-      ? 'is-outsmarted'
-      : reveal.matched
-        ? 'is-matched'
-        : '';
+  let destroyed = false;
+  let suspenseTimer = null;
+  let keyCleanup = () => {};
+  const verdict = resolveVerdictVisuals(reveal);
 
-  const proof = reveal.proof;
-  const proofHtml = proof
-    ? `
-      <div class="reveal-proof ${proof.verified ? (reveal.bluffed ? 'is-bluff' : '') : 'is-broken'}">
-        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.35rem;">
-          <strong>${proof.verified ? '✓ Hash verified against salt + payload' : '✕ Hash verification mismatch'}</strong>
-          <span>${escapeHtml(proof.algorithm || 'SHA-256')}</span>
-        </div>
-        <div><span style="color:var(--muted);">HASH:</span> ${escapeHtml(proof.hash)}</div>
-        <details style="margin-top:0.45rem;">
-          <summary style="cursor:pointer;color:var(--muted);">Inspect salt &amp; canonical JSON</summary>
-          <div style="margin-top:0.35rem;"><span style="color:var(--muted);">SALT:</span> ${escapeHtml(proof.salt)}</div>
-          <div style="margin-top:0.25rem;"><span style="color:var(--muted);">PAYLOAD:</span> ${escapeHtml(proof.serialized)}</div>
+  function renderFinalCard(animateSlam) {
+    if (destroyed) return;
+
+    const panelCls =
+      verdict.cls === 'is-outsmarted' || verdict.cls === 'is-aligned' || verdict.cls === 'is-unreadable'
+        ? 'is-outsmarted'
+        : 'is-matched';
+    const shakeCls =
+      animateSlam && (verdict.cls === 'is-caught' || verdict.cls === 'is-bluff') ? ' stage-shake' : '';
+
+    const proof = reveal.proof;
+    const proofHtml = proof
+      ? `
+        <details class="seal-proof-toggle" style="margin-top:1.25rem;">
+          <summary class="proof-verified">${
+            proof.verified ? 'Verify seal · ✓ Sealed before you clicked' : 'Verify seal · ✕ Mismatch'
+          }</summary>
+          <div class="seal-proof-body">
+            <div><strong class="proof-verified">${
+              proof.verified
+                ? '✓ Never altered — SHA-256 verified against salt and canonical payload.'
+                : '✕ Hash verification mismatch.'
+            }</strong></div>
+            <div>HASH:<code class="seal-hash">${escapeHtml(proof.hash)}</code></div>
+            <div>SALT:<code class="seal-hash">${escapeHtml(proof.salt)}</code></div>
+            <div>PAYLOAD:<code class="seal-hash">${escapeHtml(proof.serialized)}</code></div>
+          </div>
         </details>
-      </div>
-    `
-    : '';
+      `
+      : '';
 
-  let extraMetrics = `
-    <div class="reveal-metric">
-      <span class="reveal-metric-label">Your Choice</span>
-      <span class="reveal-metric-value" style="font-size:0.9rem;">${escapeHtml(reveal.chosenLabel || reveal.chosenId)}</span>
-    </div>
-    <div class="reveal-metric">
-      <span class="reveal-metric-label">${reveal.visibility === 'bluff' ? 'True Sealed Guess' : 'NOESIS Forecast'}</span>
-      <span class="reveal-metric-value" style="font-size:0.9rem;">${escapeHtml(reveal.predictedLabel || reveal.predictedId)}</span>
-    </div>
-    <div class="reveal-metric">
-      <span class="reveal-metric-label">Confidence</span>
-      <span class="reveal-metric-value">${Math.round((reveal.predictionConfidence ?? 0.5) * 100)}%</span>
-    </div>
-    <div class="reveal-metric">
-      <span class="reveal-metric-label">Ledger</span>
-      <span class="reveal-metric-value">${escapeHtml(reveal.scores?.playerScore ?? 0)} – ${escapeHtml(reveal.scores?.systemScore ?? 0)}</span>
-    </div>
-  `;
-
-  if (reveal.type === 'entropy_duel' && reveal.extra) {
-    extraMetrics = `
-      <div class="reveal-metric">
-        <span class="reveal-metric-label">Entropy Rate</span>
-        <span class="reveal-metric-value">${Number(reveal.extra.entropyBits ?? 0).toFixed(2)} b</span>
-      </div>
-      <div class="reveal-metric">
-        <span class="reveal-metric-label">Machine Accuracy</span>
-        <span class="reveal-metric-value">${Math.round((reveal.extra.systemAccuracy ?? 0) * 100)}%</span>
-      </div>
-      <div class="reveal-metric">
-        <span class="reveal-metric-label">Alternation</span>
-        <span class="reveal-metric-value">${Math.round((reveal.extra.alternationRate ?? 0) * 100)}%</span>
-      </div>
-      <div class="reveal-metric">
-        <span class="reveal-metric-label">Longest Run</span>
-        <span class="reveal-metric-value">${escapeHtml(reveal.extra.maxRunLength ?? 1)}</span>
+    let bodyMetrics = `
+      <div class="reveal-duet">
+        <div class="reveal-duet-card is-system">
+          <span class="reveal-metric-label">${reveal.visibility === 'bluff' ? 'Inside the real envelope' : 'NOESIS sealed'}</span>
+          <div class="reveal-metric-value" style="font-size:1rem;font-family:var(--font-display);font-weight:600;margin-top:0.25rem;">${escapeHtml(reveal.predictedLabel || reveal.predictedId)}</div>
+          <span class="chart-caption" style="display:block;margin-top:0.2rem;">${Math.round((reveal.predictionConfidence ?? 0.5) * 100)}% sure</span>
+        </div>
+        <div class="reveal-duet-card is-player">
+          <span class="reveal-metric-label">You chose</span>
+          <div class="reveal-metric-value" style="font-size:1rem;font-family:var(--font-display);font-weight:600;margin-top:0.25rem;">${escapeHtml(reveal.chosenLabel || reveal.chosenId)}</div>
+          <span class="chart-caption" style="display:block;margin-top:0.2rem;">Score: ${escapeHtml(reveal.scores?.playerScore ?? 0)} — ${escapeHtml(reveal.scores?.systemScore ?? 0)}</span>
+        </div>
       </div>
     `;
-  } else if (reveal.type === 'trust_game' && reveal.extra) {
-    extraMetrics = `
-      <div class="reveal-metric">
-        <span class="reveal-metric-label">Your Total</span>
-        <span class="reveal-metric-value">${escapeHtml(reveal.extra.playerTotal)}</span>
-      </div>
-      <div class="reveal-metric">
-        <span class="reveal-metric-label">Counterpart</span>
-        <span class="reveal-metric-value">${escapeHtml(reveal.extra.counterpartTotal)}</span>
-      </div>
-      <div class="reveal-metric">
-        <span class="reveal-metric-label">Reciprocity</span>
-        <span class="reveal-metric-value">${Math.round((reveal.extra.reciprocityRate ?? 0) * 100)}%</span>
-      </div>
-      <div class="reveal-metric">
-        <span class="reveal-metric-label">Rule</span>
-        <span class="reveal-metric-value" style="font-size:0.86rem;">${escapeHtml(reveal.extra.strategy?.name || '')}</span>
-      </div>
-    `;
-  } else if (reveal.type === 'temporal_impulse' && reveal.extra) {
-    extraMetrics = `
-      <div class="reveal-metric">
-        <span class="reveal-metric-label">Total Banked</span>
-        <span class="reveal-metric-value">${escapeHtml(Number(reveal.extra.totalBanked ?? 0).toLocaleString('en-US'))}</span>
-      </div>
-      <div class="reveal-metric">
-        <span class="reveal-metric-label">Mean Stop</span>
-        <span class="reveal-metric-value">${Math.round((reveal.extra.meanStopRatio ?? 0) * 100)}%</span>
-      </div>
-      <div class="reveal-metric">
-        <span class="reveal-metric-label">Snaps</span>
-        <span class="reveal-metric-value">${escapeHtml(reveal.extra.bursts ?? 0)} / 4</span>
-      </div>
-      <div class="reveal-metric">
-        <span class="reveal-metric-label">Post-Snap Tilt</span>
-        <span class="reveal-metric-value">${reveal.extra.postBurstTilt >= 0 ? '+' : ''}${Math.round((reveal.extra.postBurstTilt ?? 0) * 100)}%</span>
-      </div>
-    `;
-  }
 
-  const updates = Array.isArray(reveal.traitUpdates) ? reveal.traitUpdates.slice(0, 3) : [];
-  const updateNote = updates.length
-    ? `<p class="chart-caption" style="margin-top:1rem;">Model shift: ${updates.map((u) => `${escapeHtml(u.traitKey)} → ${Math.round((u.mean ?? 0.5) * 100)}%`).join(' · ')}</p>`
-    : '';
-
-  container.innerHTML = `
-    <article class="reveal-panel ${panelCls}">
-      <span class="reveal-badge ${badgeCls}">${escapeHtml(reveal.badge || (reveal.matched ? 'Matched' : 'Diverged'))}</span>
-      <h2 class="reveal-title">${escapeHtml(reveal.headline || 'Observation Recorded')}</h2>
-      <div class="reveal-metrics">${extraMetrics}</div>
-      <p class="reveal-narrative">${escapeHtml(reveal.narrative || '')}</p>
-      ${proofHtml}
-      ${updateNote}
-      <div class="reveal-actions">
-        <button type="button" class="btn-primary" data-action="continue">
-          ${reveal.isCycleComplete ? 'Unseal Act IV Monograph' : 'Continue to Next Instrument'}
-        </button>
-        <button type="button" class="btn-quiet" data-action="open-glassbox">Inspect Glass Box</button>
-      </div>
-    </article>
-  `;
-
-  function handleClick(event) {
-    const btn = event.target.closest('[data-action]');
-    if (!btn) return;
-    if (btn.dataset.action === 'continue') onContinue?.();
-    else if (btn.dataset.action === 'open-glassbox') onOpenGlassBox?.();
-  }
-
-  function handleKeyDown(event) {
-    if (event.key === 'Enter' && document.getElementById('glassbox-drawer')?.getAttribute('aria-hidden') === 'false') {
-      return;
+    if (reveal.type === 'entropy_duel' && reveal.extra) {
+      bodyMetrics = `
+        <div class="reveal-metrics">
+          <div class="reveal-metric">
+            <span class="reveal-metric-label">Chaos Score</span>
+            <span class="reveal-metric-value">${Number(reveal.extra.entropyBits ?? 0).toFixed(2)} b</span>
+          </div>
+          <div class="reveal-metric">
+            <span class="reveal-metric-label">Read Rate</span>
+            <span class="reveal-metric-value">${Math.round((reveal.extra.systemAccuracy ?? 0) * 100)}%</span>
+          </div>
+          <div class="reveal-metric">
+            <span class="reveal-metric-label">Switch Rate</span>
+            <span class="reveal-metric-value">${Math.round((reveal.extra.alternationRate ?? 0) * 100)}%</span>
+          </div>
+          <div class="reveal-metric">
+            <span class="reveal-metric-label">Longest Run</span>
+            <span class="reveal-metric-value">${escapeHtml(reveal.extra.maxRunLength ?? 1)}</span>
+          </div>
+        </div>
+      `;
+    } else if (reveal.type === 'trust_game' && reveal.extra) {
+      bodyMetrics = `
+        <div class="reveal-metrics">
+          <div class="reveal-metric">
+            <span class="reveal-metric-label">You</span>
+            <span class="reveal-metric-value">${escapeHtml(reveal.extra.playerTotal)}</span>
+          </div>
+          <div class="reveal-metric">
+            <span class="reveal-metric-label">Them</span>
+            <span class="reveal-metric-value">${escapeHtml(reveal.extra.counterpartTotal)}</span>
+          </div>
+          <div class="reveal-metric">
+            <span class="reveal-metric-label">Reciprocated</span>
+            <span class="reveal-metric-value">${Math.round((reveal.extra.reciprocityRate ?? 0) * 100)}%</span>
+          </div>
+          <div class="reveal-metric">
+            <span class="reveal-metric-label">Their Rule</span>
+            <span class="reveal-metric-value" style="font-size:0.9rem;">${escapeHtml(reveal.extra.strategy?.name || '')}</span>
+          </div>
+        </div>
+      `;
+    } else if (reveal.type === 'temporal_impulse' && reveal.extra) {
+      bodyMetrics = `
+        <div class="reveal-metrics">
+          <div class="reveal-metric">
+            <span class="reveal-metric-label">Banked</span>
+            <span class="reveal-metric-value">${escapeHtml(Number(reveal.extra.totalBanked ?? 0).toLocaleString('en-US'))}</span>
+          </div>
+          <div class="reveal-metric">
+            <span class="reveal-metric-label">Avg Release</span>
+            <span class="reveal-metric-value">${Math.round((reveal.extra.meanStopRatio ?? 0) * 100)}%</span>
+          </div>
+          <div class="reveal-metric">
+            <span class="reveal-metric-label">Snaps</span>
+            <span class="reveal-metric-value">${escapeHtml(reveal.extra.bursts ?? 0)} / 4</span>
+          </div>
+          <div class="reveal-metric">
+            <span class="reveal-metric-label">Post-Snap Shift</span>
+            <span class="reveal-metric-value">${reveal.extra.postBurstTilt >= 0 ? '+' : ''}${Math.round((reveal.extra.postBurstTilt ?? 0) * 100)}%</span>
+          </div>
+        </div>
+      `;
     }
-    if (event.key === 'Enter' && !event.target.closest('summary, details, button')) {
-      event.preventDefault();
-      onContinue?.();
+
+    const humanNotes = Array.isArray(reveal.traitUpdates)
+      ? reveal.traitUpdates
+          .slice(0, 2)
+          .map((u) => TRAIT_PLAIN_NAMES[u.traitKey] || u.traitKey)
+          .filter(Boolean)
+      : [];
+
+    container.innerHTML = `
+      <div class="reveal-flip-stage">
+        <div class="reveal-card-inner">
+          <article class="reveal-panel ${panelCls}${shakeCls}" style="position:relative;overflow:hidden;">
+            <span class="reveal-pulse-ring ${verdict.pulse}" aria-hidden="true"></span>
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem;">
+              <span class="verdict-stamp ${verdict.cls}">${escapeHtml(verdict.stamp)}</span>
+              ${
+                reveal.badge
+                  ? `<span class="reveal-badge ${verdict.cls === 'is-outsmarted' ? 'is-outsmarted' : verdict.cls === 'is-bluff' ? 'is-bluff' : 'is-matched'}">${escapeHtml(reveal.badge)}</span>`
+                  : ''
+              }
+            </div>
+            <h2 class="reveal-title">${escapeHtml(reveal.headline || 'Envelope Unsealed')}</h2>
+            ${bodyMetrics}
+            <p class="reveal-narrative">${escapeHtml(reveal.narrative || '')}</p>
+            ${
+              humanNotes.length
+                ? `<p class="chart-caption" style="margin-top:0.9rem;">Logged under: ${humanNotes.map((n) => escapeHtml(n)).join(' · ')} <span style="opacity:0.75;">(open Glass Box for raw math)</span></p>`
+                : ''
+            }
+            ${proofHtml}
+            <div class="reveal-actions">
+              <button type="button" class="btn-primary" data-action="continue">
+                ${reveal.isCycleComplete ? 'Open Your Closing Dossier' : 'Next Round'}
+              </button>
+              <button type="button" class="btn-quiet" data-action="open-glassbox">Peek Inside Glass Box</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    `;
+
+    if (animateSlam) {
+      onStampSlam?.(
+        verdict.cls === 'is-bluff'
+          ? 'bluff'
+          : verdict.cls === 'is-caught'
+            ? 'caught'
+            : verdict.cls === 'is-outsmarted' || verdict.cls === 'is-unreadable'
+              ? 'outsmarted'
+              : 'aligned'
+      );
     }
+
+    const handleClick = (event) => {
+      const btn = event.target.closest('[data-action]');
+      if (!btn) return;
+      if (btn.dataset.action === 'continue') onContinue?.();
+      else if (btn.dataset.action === 'open-glassbox') onOpenGlassBox?.();
+    };
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Enter' && isDrawerOpen()) return;
+      if (event.key === 'Enter' && !event.target.closest('summary, details, button')) {
+        event.preventDefault();
+        onContinue?.();
+      }
+    };
+
+    container.addEventListener('click', handleClick);
+    document.addEventListener('keydown', handleKeyDown);
+    container.querySelector('[data-action="continue"]')?.focus();
+
+    keyCleanup = () => {
+      container.removeEventListener('click', handleClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }
 
-  container.addEventListener('click', handleClick);
-  document.addEventListener('keydown', handleKeyDown);
-  container.querySelector('[data-action="continue"]')?.focus();
+  // Dramatic 720ms wax-crack suspense beat (skipped on reduced-motion or reload resume)
+  if (!skipSuspense && !prefersReducedMotion() && reveal.proof) {
+    onEnvelopeOpen?.();
+    container.innerHTML = `
+      <div class="reveal-suspense" role="status" aria-live="polite">
+        <div class="wax-crack-stage" aria-hidden="true">
+          <span class="wax-crack-left"></span>
+          <span class="wax-crack-right"></span>
+        </div>
+        <p class="suspense-caption">Breaking the wax seal…</p>
+      </div>
+    `;
+    suspenseTimer = window.setTimeout(() => {
+      renderFinalCard(true);
+    }, 740);
+  } else {
+    renderFinalCard(!skipSuspense && !prefersReducedMotion());
+  }
 
   return () => {
-    container.removeEventListener('click', handleClick);
-    document.removeEventListener('keydown', handleKeyDown);
+    destroyed = true;
+    if (suspenseTimer !== null) window.clearTimeout(suspenseTimer);
+    keyCleanup();
   };
 }

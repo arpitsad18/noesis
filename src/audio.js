@@ -1,5 +1,5 @@
 /**
- * Optional procedural Web Audio API harmonic synthesizer for NOESIS.
+ * Optional procedural Web Audio API harmonic & foley synthesizer for NOESIS.
  * Muted by default until the user explicitly toggles sound on.
  * Graceful no-op whenever AudioContext is unavailable or blocked.
  */
@@ -16,7 +16,7 @@ function getAudioContextConstructor() {
 }
 
 /**
- * Create a lightweight procedural harmonic audio engine.
+ * Create a lightweight procedural harmonic & archival foley audio engine.
  */
 export function createAudioEngine() {
   let ctx = null;
@@ -81,8 +81,8 @@ export function createAudioEngine() {
       oscHarmonic.start();
       oscAir.start();
 
-      // Reusable 0.25s white noise buffer for tactile nib ticks & ink snap
-      const length = Math.max(1, Math.floor(ctx.sampleRate * 0.25));
+      // Reusable 0.3s white noise buffer for tactile nib ticks, paper tears & ink snaps
+      const length = Math.max(1, Math.floor(ctx.sampleRate * 0.3));
       noiseBuffer = ctx.createBuffer(1, length, ctx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
       for (let i = 0; i < length; i += 1) {
@@ -108,8 +108,8 @@ export function createAudioEngine() {
       const baseHz = 146.83; // D3
       const harmonicHz = baseHz * harmonicRatio;
       const airHz = baseHz * (2 + entropy * 0.045 - tension * 0.015);
-      const cutoffHz = 280 + entropy * 260 + tension * 200;
-      const targetBed = enabled ? 0.028 + tension * 0.012 : 0;
+      const cutoffHz = 280 + entropy * 260 + tension * 210;
+      const targetBed = enabled ? 0.028 + tension * 0.014 : 0;
 
       oscHarmonic.frequency.cancelScheduledValues(now);
       oscHarmonic.frequency.setTargetAtTime(harmonicHz, now, rampSec);
@@ -135,6 +135,7 @@ export function createAudioEngine() {
     attack = 0.012,
     duration = 0.24,
     delay = 0,
+    filterFreq = null,
   }) {
     if (!enabled) return;
     const ac = ensureContext();
@@ -154,17 +155,34 @@ export function createAudioEngine() {
       env.gain.linearRampToValueAtTime(gain, start + attack);
       env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
-      osc.connect(env);
+      if (filterFreq) {
+        const filter = ac.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(filterFreq, start);
+        osc.connect(filter);
+        filter.connect(env);
+      } else {
+        osc.connect(env);
+      }
       env.connect(masterGain);
 
       osc.start(start);
-      osc.stop(start + duration + 0.03);
+      osc.stop(start + duration + 0.04);
     } catch {
       // Graceful no-op.
     }
   }
 
-  function playNoise({ filterType = 'bandpass', freq = 1800, q = 1.6, gain = 0.03, duration = 0.045, delay = 0 }) {
+  function playNoise({
+    filterType = 'bandpass',
+    freq = 1800,
+    endFreq = null,
+    q = 1.6,
+    gain = 0.03,
+    attack = 0.004,
+    duration = 0.045,
+    delay = 0,
+  }) {
     if (!enabled) return;
     const ac = ensureContext();
     if (!ac || !masterGain || !noiseBuffer) return;
@@ -177,11 +195,14 @@ export function createAudioEngine() {
       const filter = ac.createBiquadFilter();
       filter.type = filterType;
       filter.frequency.setValueAtTime(freq, start);
+      if (endFreq && endFreq !== freq) {
+        filter.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), start + duration);
+      }
       filter.Q.setValueAtTime(q, start);
 
       const env = ac.createGain();
       env.gain.setValueAtTime(0.0001, start);
-      env.gain.linearRampToValueAtTime(gain, start + 0.004);
+      env.gain.linearRampToValueAtTime(gain, start + attack);
       env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
       src.connect(filter);
@@ -189,7 +210,7 @@ export function createAudioEngine() {
       env.connect(masterGain);
 
       src.start(start);
-      src.stop(start + duration + 0.02);
+      src.stop(start + duration + 0.025);
     } catch {
       // Graceful no-op.
     }
@@ -244,6 +265,13 @@ export function createAudioEngine() {
     playTone({ freq: 620, endFreq: 420, type: 'sine', gain: 0.012, attack: 0.002, duration: 0.028 });
   }
 
+  function playWhisperTick() {
+    if (!enabled) return;
+    // Muted wooden typewriter click for diegetic observer whispers
+    playNoise({ filterType: 'bandpass', freq: 1450 + Math.random() * 240, q: 3.1, gain: 0.011, attack: 0.002, duration: 0.014 });
+    playTone({ freq: 380, endFreq: 210, type: 'sine', gain: 0.007, attack: 0.001, duration: 0.018 });
+  }
+
   function playSeal() {
     if (!enabled) return;
     // Tactile wax/brass thud + quiet crystalline notary ping
@@ -252,13 +280,66 @@ export function createAudioEngine() {
     playTone({ freq: 587.33, type: 'sine', gain: 0.022, attack: 0.01, duration: 0.55, delay: 0.045 });
   }
 
+  function playSealStamp() {
+    if (!enabled) return;
+    // Heavy archival brass signet press into warm sealing wax
+    playTone({ freq: 132, endFreq: 44, type: 'sine', gain: 0.095, attack: 0.004, duration: 0.26 });
+    playTone({ freq: 88, endFreq: 38, type: 'triangle', gain: 0.06, attack: 0.006, duration: 0.2, filterFreq: 260 });
+    playNoise({ filterType: 'lowpass', freq: 480, endFreq: 180, q: 0.85, gain: 0.042, attack: 0.003, duration: 0.075 });
+    playTone({ freq: 784, type: 'sine', gain: 0.014, attack: 0.004, duration: 0.24, delay: 0.035 });
+  }
+
+  function playEnvelopeOpen() {
+    if (!enabled) return;
+    // Crisp dry cotton-paper tear & flap slide
+    playNoise({ filterType: 'bandpass', freq: 920, endFreq: 2650, q: 1.5, gain: 0.042, attack: 0.012, duration: 0.135 });
+    playNoise({ filterType: 'highpass', freq: 2400, endFreq: 3800, q: 0.8, gain: 0.016, attack: 0.018, duration: 0.09, delay: 0.055 });
+    playTone({ freq: 196, endFreq: 118, type: 'triangle', gain: 0.022, attack: 0.005, duration: 0.09, filterFreq: 420 });
+  }
+
+  function playHeartbeat(intensity = 0.6) {
+    if (!enabled) return;
+    const lvl = clamp01(intensity, 0.6);
+    const vol = 0.03 + lvl * 0.065;
+    // Lub
+    playTone({ freq: 68, endFreq: 38, type: 'sine', gain: vol, attack: 0.012, duration: 0.18, delay: 0, filterFreq: 155 });
+    playTone({ freq: 92, endFreq: 46, type: 'triangle', gain: vol * 0.35, attack: 0.01, duration: 0.11, delay: 0, filterFreq: 140 });
+    // Dub
+    playTone({ freq: 56, endFreq: 34, type: 'sine', gain: vol * 0.72, attack: 0.012, duration: 0.16, delay: 0.22, filterFreq: 145 });
+  }
+
+  function playCaught() {
+    if (!enabled) return;
+    // Ominous low brass-like tritone dyad + sharp wood stamp thud
+    playTone({ freq: 120, endFreq: 46, type: 'triangle', gain: 0.08, attack: 0.004, duration: 0.22, filterFreq: 340 });
+    playNoise({ filterType: 'lowpass', freq: 650, endFreq: 210, q: 1.0, gain: 0.04, duration: 0.065 });
+    playTone({ freq: 146.83, type: 'sawtooth', gain: 0.024, attack: 0.02, duration: 0.78, delay: 0.03, filterFreq: 380 });
+    playTone({ freq: 103.83, type: 'sawtooth', gain: 0.02, attack: 0.028, duration: 0.84, delay: 0.045, filterFreq: 310 });
+  }
+
+  function playOutsmart() {
+    if (!enabled) return;
+    // Bright crystalline shatter shimmer + triumphant open fifth harmonic
+    playNoise({ filterType: 'highpass', freq: 3200, endFreq: 6400, q: 1.2, gain: 0.026, attack: 0.002, duration: 0.05 });
+    playTone({ freq: 587.33, type: 'sine', gain: 0.028, attack: 0.006, duration: 0.42, delay: 0 });
+    playTone({ freq: 880.0, type: 'sine', gain: 0.026, attack: 0.006, duration: 0.52, delay: 0.045 });
+    playTone({ freq: 1174.66, type: 'triangle', gain: 0.014, attack: 0.008, duration: 0.62, delay: 0.095 });
+    playTone({ freq: 1318.5, type: 'sine', gain: 0.012, attack: 0.008, duration: 0.72, delay: 0.145 });
+  }
+
+  function playBluff() {
+    if (!enabled) return;
+    // Sly double-take motif: E4 -> C#4 -> F#4 with quick paper snap
+    playNoise({ filterType: 'bandpass', freq: 1900, endFreq: 1200, q: 1.8, gain: 0.028, duration: 0.055 });
+    playTone({ freq: 329.63, type: 'triangle', gain: 0.034, attack: 0.006, duration: 0.18, delay: 0, filterFreq: 950 });
+    playTone({ freq: 277.18, type: 'triangle', gain: 0.032, attack: 0.006, duration: 0.18, delay: 0.11, filterFreq: 860 });
+    playTone({ freq: 369.99, type: 'sine', gain: 0.03, attack: 0.008, duration: 0.48, delay: 0.23 });
+  }
+
   function playReveal(matched, outsmarted) {
     if (!enabled) return;
     if (outsmarted) {
-      // Human surprise: bright open upward interval (D4 -> A4 -> E5)
-      playTone({ freq: 293.66, type: 'sine', gain: 0.032, duration: 0.34, delay: 0 });
-      playTone({ freq: 440.0, type: 'sine', gain: 0.03, duration: 0.42, delay: 0.085 });
-      playTone({ freq: 659.25, type: 'triangle', gain: 0.018, duration: 0.65, delay: 0.17 });
+      playOutsmart();
       return;
     }
 
@@ -311,7 +392,14 @@ export function createAudioEngine() {
     toggle,
     setMood,
     playTick,
+    playWhisperTick,
     playSeal,
+    playSealStamp,
+    playEnvelopeOpen,
+    playHeartbeat,
+    playCaught,
+    playOutsmart,
+    playBluff,
     playReveal,
     playPulse,
     playBurst,

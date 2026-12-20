@@ -347,6 +347,8 @@ function buildReceipts(history) {
       quote: ev.narrative || '',
       outcome: ev.headline || '',
       badge: ev.badge || (ev.matched ? 'Matched' : 'Diverged'),
+      verdictTag: ev.verdictTag ?? null,
+      verdictStamp: ev.verdictStamp ?? null,
       proofHash: entry.proof?.hash ?? null,
       verified: Boolean(entry.proof?.verified),
       traitImpact: (ev.traitUpdates || []).slice(0, 2).map((u) => ({
@@ -406,11 +408,11 @@ export function buildMonograph(session) {
   const reactancePct = Math.round(calibration.reactanceDelta * 100);
 
   const summary =
-    `Your strongest measured signature was ${peakTrait.meta.label} (${peakPole}, ${Math.round(peakTrait.mean * 100)}% posterior mean). ` +
-    `Across ${calibration.count} scored forecasts, NOESIS held a Brier score of ${brierText} (${Math.round(calibration.accuracy * 100)}% accuracy; 0.250 equals random coin-flipping), ` +
-    `while your parity stream registered ${entropyText}` +
+    `Here is what I kept in my margin notes after watching you play. Your loudest tell was ${peakTrait.meta.label} (${peakPole}, ${Math.round(peakTrait.mean * 100)}%). ` +
+    `Across ${calibration.count} sealed calls, I read you ${Math.round(calibration.accuracy * 100)}% of the time (Brier ${brierText}; 0.250 is a blind coin), ` +
+    `while your rhythm hit ${entropyText}` +
     (telemetrySummary.framingPairsCount > 0
-      ? ` and ${telemetrySummary.framingReversalsCount} framing reversal${telemetrySummary.framingReversalsCount === 1 ? '' : 's'} across ${telemetrySummary.framingPairsCount} mirror pair${telemetrySummary.framingPairsCount === 1 ? '' : 's'}.`
+      ? ` and flipped ${telemetrySummary.framingReversalsCount} time${telemetrySummary.framingReversalsCount === 1 ? '' : 's'} when the same odds wore a new coat across ${telemetrySummary.framingPairsCount} mirror pair${telemetrySummary.framingPairsCount === 1 ? '' : 's'}.`
       : '.');
 
   const calibrationScore = Math.max(0, Math.min(100, Math.round((1 - calibration.brierScore / 0.35) * 100)));
@@ -440,18 +442,18 @@ export function buildMonograph(session) {
     winner,
     label:
       winner === 'player'
-        ? 'Player Sovereignty Held'
+        ? 'You Slipped the Table'
         : winner === 'system'
-          ? 'Model Calibration Prevailed'
-          : 'Contested Equilibrium',
+          ? 'The Table Read You'
+          : 'Dead Heat Across the Felt',
     calibrationScore,
     sovereigntyScore,
     statement:
       winner === 'player'
-        ? `You beat high-confidence commitments ${session.outsmartCount} times and out-paced the model's score (${session.playerScore} to ${session.systemScore}).`
+        ? `Fair play. You burned ${session.outsmartCount} confident envelope${session.outsmartCount === 1 ? '' : 's'} and walked away ahead (${session.playerScore} to ${session.systemScore}).`
         : winner === 'system'
-          ? `The Bayesian model stayed ahead (${session.systemScore} to ${session.playerScore}), though you broke its seal ${session.outsmartCount} time${session.outsmartCount === 1 ? '' : 's'}.`
-          : `Neither mind dominated (${session.playerScore}–${session.systemScore}). Your unpredictability matched the model's learning rate.`,
+          ? `I finished ahead (${session.systemScore} to ${session.playerScore}) — though you still tore through ${session.outsmartCount} seal${session.outsmartCount === 1 ? '' : 's'} I was sure would hold.`
+          : `Dead even (${session.playerScore}–${session.systemScore}). Every time I tightened the knot, you shifted just fast enough to keep breathing.`,
   };
 
   const prevCycle = session.completedCycles?.length
@@ -462,21 +464,21 @@ export function buildMonograph(session) {
   if (prevCycle) {
     const prevAcc = Math.round((prevCycle.metrics?.accuracy ?? 0.5) * 100);
     const curAcc = Math.round(calibration.accuracy * 100);
-    counterfactualNote = `Compared with Cycle ${prevCycle.cycle} (${prevCycle.archetype}, ${prevAcc}% model accuracy), Cycle ${session.cycle} (${session.cycleMode}) shifted forecast accuracy to ${curAcc}%, demonstrating ${curAcc < prevAcc ? 'faster counter-adaptation under observation.' : 'sharper model convergence as evidence compounded.'}`;
+    counterfactualNote = `Since Cycle ${prevCycle.cycle} (${prevCycle.archetype}, ${prevAcc}% read rate), Cycle ${session.cycle} (${session.cycleMode}) moved my read to ${curAcc}%. ${curAcc < prevAcc ? 'You learned to stop feeding me your habits.' : 'Even knowing I remember you, your signature kept showing through.'}`;
   } else if (calibration.sealedCount > 0 && calibration.announcedCount > 0) {
-    counterfactualNote = `Counterfactual visibility check: if NOESIS had stayed silent on announced trials, your predicted legibility would shift by ${reactancePct >= 0 ? '+' : ''}${reactancePct} percentage points (${Math.round((calibration.sealedAccuracy ?? 0) * 100)}% sealed vs ${Math.round((calibration.announcedAccuracy ?? 0) * 100)}% announced).`;
+    counterfactualNote = `The difference between silence and spotlight: I read you at ${Math.round((calibration.sealedAccuracy ?? 0) * 100)}% inside a quiet envelope, versus ${Math.round((calibration.announcedAccuracy ?? 0) * 100)}% once I spoke my bet aloud (${reactancePct >= 0 ? '+' : ''}${reactancePct}pt shift). Being watched changes the hand.`;
   } else if (telemetrySummary.framingReversalsCount > 0) {
-    counterfactualNote = `Counterfactual framing check: changing only the gain/loss wording flipped your preference despite identical expected value — showing wording carried measurable leverage over raw arithmetic.`;
+    counterfactualNote = `Change nothing about the math — only change the coat it wears — and your decision flipped. That is how much leverage phrasing quietly holds over instinct.`;
   } else {
-    counterfactualNote = `Counterfactual note: entering Cycle II in Counterfactual Mode flips mirror-frame order and swaps your Trust Game counterpart to test whether your signature survives altered framing.`;
+    counterfactualNote = `Want a harder rematch? Counterfactual Mode reverses which door you see first and swaps the stranger across the table to test whether your spine bends with the lighting.`;
   }
 
   const lowestConfKey = profile.uncertainTraits[0];
   const cycleAdvice =
-    `In Cycle II (Adversarial Mode), NOESIS keeps this exact 12-trait posterior and targets your ${peakTrait.meta.label} lean alongside ${TRAIT_META[lowestConfKey]?.label ?? 'your least-tested trait'} where uncertainty remains highest. ` +
+    `Come back for Cycle II (Adversarial) and I keep every line I just learned. I will press straight against ${peakTrait.meta.label} — and probe ${TRAIT_META[lowestConfKey]?.label ?? 'the blind spot I have not cornered yet'}. ` +
     (entropyBits !== null && entropyBits < 0.96
-      ? 'Vary run lengths during the Parity Duel to defeat the Markov ensemble.'
-      : 'Watch for decoy bluff stamps designed to turn predictable defiance into a signal.');
+      ? 'Stop keeping neat rhythms in the Mind Reader; messy streaks are harder to trap.'
+      : 'Watch the decoy envelopes next time — defiance on cue is still a pattern.');
 
   return {
     cycle: session.cycle,

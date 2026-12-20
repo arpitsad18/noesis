@@ -244,6 +244,7 @@ export function createGlassBox(drawerEl, callbacks = {}) {
         <div class="glassbox-body">
           <section class="glassbox-section">
             <h3>Calibration &amp; Reactance Delta</h3>
+            <p class="chart-caption" style="margin-top:-0.35rem;margin-bottom:0.85rem;">Every prediction is cryptographically sealed before you decide — expand any envelope to audit the math.</p>
             <div class="reveal-metrics" style="margin-top:0; border-top:none; padding-top:0.2rem;">
               <div class="reveal-metric">
                 <span class="reveal-metric-label">Brier Score</span>

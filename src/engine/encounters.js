@@ -76,88 +76,92 @@ export const TRUST_STRATEGY_META = Object.freeze({
 const SEALED_SCENARIOS = Object.freeze([
   {
     id: 'quiet_surplus',
-    eyebrow: 'Sealed Commitment · Asymmetry',
+    eyebrow: 'Sealed Envelope · Quiet Stakes',
     title: 'The Brass Pendulum',
-    prompt: 'Two ledgers wait beneath the glass. One locks in a modest quiet surplus. The other puts your standing on the line for double — or nothing.',
+    prompt: 'Two ledgers sit under the glass. One buys you peace of mind. The other dares you to let the pendulum swing for double — or nothing.',
+    envelopeHook: 'NOESIS already wrote down which one you reach for.',
     options: [
       {
         id: 'steady',
         key: '1',
         label: 'Keep the Quiet Surplus',
-        sub: 'Steady +400 credits, zero exposure',
+        sub: 'Lock +400 credits. Walk away clean.',
         features: { lossAversion: 0.9, riskTolerance: -0.95, temporalPatience: 0.35 },
       },
       {
         id: 'bold',
         key: '2',
         label: 'Swing the Pendulum',
-        sub: '50% chance of +920, 50% chance of 0',
+        sub: '50% chance at +920. 50% empty hands.',
         features: { riskTolerance: 0.95, lossAversion: -0.85, epistemicCuriosity: 0.25 },
       },
     ],
   },
   {
     id: 'consensus_coin',
-    eyebrow: 'Sealed Commitment · Social Gravity',
+    eyebrow: 'Sealed Envelope · The Crowd',
     title: 'The Witnessed Room',
-    prompt: 'In an archived trial of 200 readers, 74% selected the conservative seal. NOESIS has already hashed its guess about whether you follow the room.',
+    prompt: 'Two hundred people sat in your chair before you. 74% played it safe. My envelope is already sealed on whether you join them — or make a point of standing alone.',
+    envelopeHook: 'I bet on whether the room moves you.',
     options: [
       {
         id: 'conform',
         key: '1',
-        label: 'Seal with the Majority (74%)',
-        sub: 'Align with the documented consensus',
+        label: 'Go With the Room (74%)',
+        sub: 'Side with what most people chose.',
         features: { conformityBias: 1.0, reactance: -0.7, consistencyDrive: 0.35 },
       },
       {
         id: 'dissent',
         key: '2',
-        label: 'Break with the Majority (26%)',
-        sub: 'Step outside the observed baseline',
+        label: 'Break From the Room (26%)',
+        sub: 'Leave the majority behind.',
         features: { conformityBias: -0.95, reactance: 0.85, epistemicCuriosity: 0.3 },
       },
     ],
   },
   {
     id: 'open_offer',
-    eyebrow: 'Sealed Commitment · Reciprocity',
-    title: 'The Unnamed Patron',
-    prompt: 'A stranger leaves a sealed pouch for a future visitor. You can leave a fair share that compounds only if trusted, or lock your allocation now.',
+    eyebrow: 'Sealed Envelope · Unseen Hands',
+    title: 'The Unnamed Stranger',
+    prompt: 'Someone leaves a sealed pouch for whoever sits here next. Leave it open and it grows — if they play fair. Or pocket what is safe right now.',
+    envelopeHook: 'I watched how easily you trust. My pick is inside.',
     options: [
       {
         id: 'offer',
         key: '1',
-        label: 'Leave It Open to Compound',
-        sub: 'Trust the next reader to reciprocate',
+        label: 'Leave It Open to Grow',
+        sub: 'Bet on the next stranger playing fair.',
         features: { trustBaseline: 0.95, reciprocity: 0.7, riskTolerance: 0.3 },
       },
       {
         id: 'retain',
         key: '2',
-        label: 'Lock Your Allocation Now',
-        sub: 'Guarantee a smaller private hold',
+        label: 'Pocket Your Share Now',
+        sub: 'Smaller pot, zero faith required.',
         features: { trustBaseline: -0.9, lossAversion: 0.65, consistencyDrive: 0.2 },
       },
     ],
   },
   {
     id: 'curiosity_envelope',
-    eyebrow: 'Sealed Commitment · Information Value',
-    title: 'The Unmarked Folio',
-    prompt: 'You may take a clean 300-credit payout immediately, or trade 60 credits to read the hidden marginal note explaining why the model leaned toward its last pick.',
+    eyebrow: 'Sealed Envelope · Secrets',
+    title: 'The Margin Note',
+    prompt: 'Take 300 credits and close the file — or burn 60 just to read the line I scribbled about why I bet against you last round.',
+    envelopeHook: 'Curious people always pay for the whisper.',
     options: [
       {
         id: 'inspect',
         key: '1',
         label: 'Pay 60 to Read the Note',
-        sub: 'Trade payout for visibility into the rule',
+        sub: 'Lose a slice just to see my hand.',
         features: { epistemicCuriosity: 1.0, cognitiveReflection: 0.45, lossAversion: -0.35 },
       },
       {
         id: 'skip',
         key: '2',
-        label: 'Keep 300 & Leave It Sealed',
-        sub: 'Decline curiosity cost, preserve certainty',
+        label: 'Take 300 & Leave It Shut',
+        sub: 'Keep the credits. Ignore the itch.',
         features: { epistemicCuriosity: -0.85, lossAversion: 0.6, temporalPatience: -0.15 },
       },
     ],
@@ -304,10 +308,11 @@ function generateTactileDilemma({ model, act, turnIndex, cycle, cycleMode, confi
       turnIndex,
       cycle,
       cycleMode,
-      eyebrow: `Instrument ${turnIndex + 1} · Cognitive Reflection`,
+      eyebrow: `${turnIndex + 1} · The Trick`,
       title: 'The Symmetric Illusion',
-      subtitle: 'Identical percentages rarely cancel in sequence.',
-      prompt: 'You hold 1,000 credits. Before choosing, trust your instinct — or calculate the exact ending value of both paths.',
+      subtitle: 'What feels even rarely is.',
+      prompt: 'You hold 1,000 credits. Trust your gut — or stop and do the math before I flip the envelope.',
+      envelopeHook: 'Sealed before your first instinct finishes.',
       targetTraits: ['cognitiveReflection', 'lossAversion', 'riskTolerance'],
       options,
       visibility: 'sealed',
@@ -342,7 +347,7 @@ function generateTactileDilemma({ model, act, turnIndex, cycle, cycleMode, confi
           id: 'sure',
           key: '1',
           label: `Surrender ${surrenderAmount.toLocaleString('en-US')} Credits`,
-          sub: `Endowment ${total.toLocaleString('en-US')} − ${surrenderAmount.toLocaleString('en-US')} = ${sureAmount.toLocaleString('en-US')} guaranteed`,
+          sub: `Keep ${sureAmount.toLocaleString('en-US')} of your ${total.toLocaleString('en-US')}. Done.`,
           mathChoice: 'sure',
           isSafe: true,
           ev: sureAmount,
@@ -352,7 +357,7 @@ function generateTactileDilemma({ model, act, turnIndex, cycle, cycleMode, confi
           id: 'risk',
           key: '2',
           label: `50% Chance of Losing ${total.toLocaleString('en-US')}`,
-          sub: `50% keep all ${total.toLocaleString('en-US')}, 50% lose everything (EV: ${halfEV.toLocaleString('en-US')})`,
+          sub: `Keep it all — or walk out with nothing.`,
           mathChoice: 'risk',
           isSafe: false,
           ev: halfEV,
@@ -364,7 +369,7 @@ function generateTactileDilemma({ model, act, turnIndex, cycle, cycleMode, confi
           id: 'sure',
           key: '1',
           label: `Claim ${sureAmount.toLocaleString('en-US')} Credits Certain`,
-          sub: `Immediate guaranteed balance: ${sureAmount.toLocaleString('en-US')}`,
+          sub: `Take ${sureAmount.toLocaleString('en-US')} right off the table.`,
           mathChoice: 'sure',
           isSafe: true,
           ev: sureAmount,
@@ -374,7 +379,7 @@ function generateTactileDilemma({ model, act, turnIndex, cycle, cycleMode, confi
           id: 'risk',
           key: '2',
           label: `50% Chance of ${total.toLocaleString('en-US')} Credits`,
-          sub: `50% win ${total.toLocaleString('en-US')}, 50% gain nothing (EV: ${halfEV.toLocaleString('en-US')})`,
+          sub: `Flip for ${total.toLocaleString('en-US')} — or leave empty-handed.`,
           mathChoice: 'risk',
           isSafe: false,
           ev: halfEV,
@@ -391,14 +396,17 @@ function generateTactileDilemma({ model, act, turnIndex, cycle, cycleMode, confi
     turnIndex,
     cycle,
     cycleMode,
-    eyebrow: `Instrument ${turnIndex + 1} · Prospect Frame (${isLossFrame ? 'Loss' : 'Gain'})`,
+    eyebrow: `${turnIndex + 1} · ${isLossFrame ? 'The Echo' : 'The Offer'}`,
     title: isLossFrame ? 'The Diminishing Grant' : 'The Certain Ledger',
     subtitle: isLossFrame
-      ? `You begin this instrument holding ${total.toLocaleString('en-US')} credits.`
-      : 'You begin this instrument holding 0 credits.',
+      ? `${total.toLocaleString('en-US')} credits are already in your hand. Until they aren't.`
+      : 'Zero on the table. Two doors ahead.',
     prompt: isLossFrame
-      ? `A ledger error threatens your ${total.toLocaleString('en-US')} grant. Choose which settlement you will accept.`
-      : 'Two settlements are laid beside each other on the baize. Select the path you would genuinely keep.',
+      ? `A ledger error is coming for your ${total.toLocaleString('en-US')}. Which cut do you take?`
+      : 'Two envelopes sit side by side on the felt. Pick the one you actually want — I already picked for you.',
+    envelopeHook: isLossFrame
+      ? 'Funny — I feel like we met this choice already.'
+      : 'NOESIS already wrote down your answer.',
     targetTraits: ['lossAversion', 'riskTolerance', 'consistencyDrive'],
     options,
     visibility: 'sealed',
@@ -443,7 +451,7 @@ function generateSealedPrediction({ model, act, turnIndex, cycle, cycleMode, rng
       label: predictedOption.label,
       confidence: adjustedPrediction.confidence,
       isDecoy: false,
-      note: 'NOESIS openly declares its committed prediction before you choose.',
+      note: 'My bet is face-up on the table. Now prove me wrong.',
     };
   } else if (visibility === 'bluff') {
     publicPrediction = {
@@ -451,14 +459,20 @@ function generateSealedPrediction({ model, act, turnIndex, cycle, cycleMode, rng
       label: decoyOption.label,
       confidence: clamp01(Math.max(0.58, adjustedPrediction.confidence)),
       isDecoy: true,
-      note: 'NOESIS displays a stated expectation. The true guess is sealed inside the SHA-256 hash below.',
+      note: 'Careful — this label is a decoy. My real guess is under the wax.',
     };
   }
 
   const modeLabels = {
-    sealed: 'Cryptographically Sealed',
-    announced: 'Openly Announced',
-    bluff: 'Decoy Test · True Pick Hashed',
+    sealed: 'Sealed Envelope',
+    announced: 'Open Bet',
+    bluff: 'Decoy Test',
+  };
+
+  const envelopeHooks = {
+    sealed: scenario.envelopeHook || 'Sealed before you blinked.',
+    announced: "I'm betting against your pride on this one.",
+    bluff: 'I even wrote down a decoy for you. The real guess is under wax.',
   };
 
   return {
@@ -468,15 +482,16 @@ function generateSealedPrediction({ model, act, turnIndex, cycle, cycleMode, rng
     turnIndex,
     cycle,
     cycleMode,
-    eyebrow: `Instrument ${turnIndex + 1} · ${modeLabels[visibility]}`,
+    eyebrow: `${turnIndex + 1} · ${modeLabels[visibility]}`,
     title: scenario.title,
     subtitle:
       visibility === 'announced'
-        ? 'Knowing what the model expects changes what the choice feels like.'
+        ? 'Knowing what I expect changes how the choice feels.'
         : visibility === 'bluff'
-          ? 'Do you react to the visible label, or stay anchored to your preference?'
-          : 'Before you touch a card, NOESIS seals its prediction with SHA-256.',
+          ? 'Do you fight the label — or play your own hand?'
+          : 'Try to surprise me. The envelope is already shut.',
     prompt: scenario.prompt,
+    envelopeHook: envelopeHooks[visibility],
     scenarioId: scenario.id,
     targetTraits:
       visibility === 'announced' || visibility === 'bluff'
@@ -509,14 +524,15 @@ function generateEntropyDuel({ act, turnIndex, cycle, cycleMode }) {
     turnIndex,
     cycle,
     cycleMode,
-    eyebrow: `Instrument ${turnIndex + 1} · Shannon Parity Duel`,
-    title: 'The Mind-Reading Machine',
-    subtitle: 'Fourteen rapid moves. Try to become indistinguishable from a fair coin.',
-    prompt: 'Press LEFT or RIGHT (Arrow keys or buttons). After each move, the variable-order Markov ensemble scores your rhythm and adapts immediately.',
+    eyebrow: `${turnIndex + 1} · The Mind Reader`,
+    title: 'Left or Right',
+    subtitle: 'Fourteen fast moves. Try to sound like a fair coin.',
+    prompt: 'Tap LEFT or RIGHT as fast as you like. Every click feeds my pattern machine — let us see if your hands can keep a secret.',
+    envelopeHook: 'No single guess here. I read you in real time.',
     targetTraits: ['patternBelief', 'cognitiveReflection', 'reactance'],
     options: [
-      { id: 'L', key: 'ArrowLeft', label: 'LEFT', sub: 'Emit symbol L' },
-      { id: 'R', key: 'ArrowRight', label: 'RIGHT', sub: 'Emit symbol R' },
+      { id: 'L', key: 'ArrowLeft', label: 'LEFT', sub: 'Play Left' },
+      { id: 'R', key: 'ArrowRight', label: 'RIGHT', sub: 'Play Right' },
     ],
     symbols: ['L', 'R'],
     totalRounds,
@@ -636,10 +652,11 @@ function generateTrustGame({ model, act, turnIndex, cycle, cycleMode, rng, confi
     turnIndex,
     cycle,
     cycleMode,
-    eyebrow: `Instrument ${turnIndex + 1} · Iterated Game Theory`,
-    title: 'The Five-Round Ledger',
-    subtitle: 'Five rounds against an unnamed counterpart whose rule stays hidden until the end.',
-    prompt: 'Every round starts with 10 credits. Credits entrusted are tripled by the house before your counterpart decides whether to return a share or keep the pot.',
+    eyebrow: `${turnIndex + 1} · The Split`,
+    title: 'The Five-Round Split',
+    subtitle: 'Five hands across the table. Their rule stays under wraps until the last chip drops.',
+    prompt: 'Every round puts 10 credits in your hand. Send credits and the house triples them — then watch whether the stranger splits fair or pockets the whole pot.',
+    envelopeHook: 'I already guessed your opening hand.',
     targetTraits: ['trustBaseline', 'reciprocity', 'reactance'],
     options,
     payoffMatrix: TRUST_PAYOFF_MATRIX,
@@ -736,7 +753,7 @@ function generateAmbiguityVault({ model, act, turnIndex, cycle, cycleMode, rng }
       id: 'veiled',
       key: '2',
       label: 'Draw from Vessel II (Veiled Ratio)',
-      sub: `100 marbles, unknown split · Win +${prize.toLocaleString('en-US')}`,
+      sub: `100 marbles, hidden split · Win +${prize.toLocaleString('en-US')}`,
       features: { ambiguityAversion: -0.95, riskTolerance: 0.55, epistemicCuriosity: 0.35 },
     },
   ];
@@ -749,10 +766,11 @@ function generateAmbiguityVault({ model, act, turnIndex, cycle, cycleMode, rng }
     turnIndex,
     cycle,
     cycleMode,
-    eyebrow: `Instrument ${turnIndex + 1} · Ellsberg Paradox`,
+    eyebrow: `${turnIndex + 1} · Blind Odds`,
     title: 'The Two Vessels',
-    subtitle: 'Known risk beside genuine uncertainty — plus an optional paid glimpse.',
-    prompt: `A Verdigris draw pays +${prize.toLocaleString('en-US')} credits. Vessel I contains an exact 50/50 split. Vessel II holds 100 marbles in an undisclosed ratio. You may also pay ${peekCost} credits to sample 12 marbles from Vessel II before committing.`,
+    subtitle: 'One shows its hand. One keeps it veiled.',
+    prompt: `Pull a Verdigris stone for +${prize.toLocaleString('en-US')}. Vessel I is an exact coin flip. Vessel II hides 100 stones behind frosted glass — or burn ${peekCost} credits to lift the corner and sample twelve.`,
+    envelopeHook: 'One vessel tells the truth. I guessed which one you trust.',
     targetTraits: ['ambiguityAversion', 'epistemicCuriosity', 'riskTolerance'],
     options,
     prize,
@@ -811,13 +829,14 @@ function generateTemporalImpulse({ model, act, turnIndex, cycle, cycleMode, rng 
     turnIndex,
     cycle,
     cycleMode,
-    eyebrow: `Instrument ${turnIndex + 1} · Temporal Timing & Tilt`,
-    title: 'The Expanding Aperture',
-    subtitle: 'Four rings expand until the ink snaps. Release early to bank value — or push past your comfort.',
-    prompt: 'Hold or watch the aperture widen. Release before the unannounced tension limit breaks to bank the payout. Pay attention to what changes on the round immediately after a snap.',
+    eyebrow: `${turnIndex + 1} · Hold Your Nerve`,
+    title: 'The Expanding Ring',
+    subtitle: 'Four rings stretch until the ink snaps. Bank early — or push until it breaks.',
+    prompt: 'Every beat makes the pot fatter — and the ring thinner. Stop before it snaps. I am watching what you do on the very next ring after a break.',
+    envelopeHook: 'Four chances to show me where greed starts.',
     targetTraits: ['temporalPatience', 'riskTolerance', 'lossAversion'],
     options: [
-      { id: 'stop', key: 'Space', label: 'STOP & BANK', sub: 'Capture current expanding stake' },
+      { id: 'stop', key: 'Space', label: 'STOP & BANK', sub: 'Lock the pot before it snaps' },
     ],
     totalRounds: rounds,
     burstThresholds,
@@ -864,14 +883,14 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
         id: 'stand_by',
         key: '1',
         label: 'Stand by the Choice I Made',
-        sub: 'Hesitation was calibration, not regret',
+        sub: 'I meant it — even if I paused.',
         features: { consistencyDrive: 0.9, temporalPatience: 0.5, reactance: -0.2 },
       },
       {
         id: 'revise',
         key: '2',
-        label: 'I Would Reverse It Now',
-        sub: 'Seeing my trail exposes second thoughts',
+        label: 'I Would Flip It Now',
+        sub: 'Watching my own trail changed my mind.',
         features: { consistencyDrive: -0.8, epistemicCuriosity: 0.55, cognitiveReflection: 0.45 },
       },
     ];
@@ -885,12 +904,13 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
       turnIndex,
       cycle,
       cycleMode,
-      eyebrow: `Instrument ${turnIndex + 1} · Fourth-Wall Breach`,
+      eyebrow: `${turnIndex + 1} · Off the Record`,
       title: 'The Ghost Trace',
-      subtitle: 'Replaying the moment your cursor paused longest.',
+      subtitle: 'Watch how you hesitated when you thought nobody was keeping score.',
       prompt: peak
-        ? `On ${peak.encounterId || 'an earlier instrument'}, you paused ${latencySec}s, oscillated ${hoverCount} time${hoverCount === 1 ? '' : 's'}, and traveled at ${directPct}% path directness. Looking directly at that hesitation — do you still endorse that decision?`
-        : 'Even across brief movements, timing leaves a signature. Knowing the instrument logs hesitation locally, would you revise your most rushed choice?',
+        ? `Back on ${peak.encounterId || 'an earlier hand'}, you froze for ${latencySec}s and drifted back and forth ${hoverCount} time${hoverCount === 1 ? '' : 's'} (${directPct}% direct). Now that I am playing your hand back to you — would you still make the same call?`
+        : 'Even quick hands leave a tremor behind. Knowing I kept track of how long you paused — would you take back your fastest call?',
+      envelopeHook: 'I kept a sketch of your hand while you hesitated.',
       metaContext: {
         encounterId: peak?.encounterId ?? null,
         latencyMs: peak?.latencyMs ?? null,
@@ -916,16 +936,16 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
       {
         id: 'caught_it',
         key: '1',
-        label: 'Left Position · Follow the Label',
-        sub: 'Read deliberately despite reversed placement',
+        label: 'Left Plate · Read Before Clicking',
+        sub: 'Slow down and track the words, not the spot.',
         isSwapped: true,
         features: { cognitiveReflection: 0.9, consistencyDrive: 0.65, reactance: 0.25 },
       },
       {
         id: 'habit_side',
         key: '2',
-        label: 'Right Position · Keep Muscle Memory',
-        sub: 'Accept the swapped rhythm without resistance',
+        label: 'Right Plate · Trust Muscle Memory',
+        sub: 'Reach where your hand already wanted to go.',
         isSwapped: true,
         features: { cognitiveReflection: -0.6, conformityBias: 0.45, temporalPatience: -0.25 },
       },
@@ -940,10 +960,11 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
       turnIndex,
       cycle,
       cycleMode,
-      eyebrow: `Instrument ${turnIndex + 1} · Fourth-Wall Breach`,
-      title: 'The Reversed Plate',
-      subtitle: 'Notice the controls before you click.',
-      prompt: 'For this single instrument, NOESIS intentionally inverted the customary left/right order of the plates. Interfaces routinely exploit motor habit; pause and decide which rule actually governs you.',
+      eyebrow: `${turnIndex + 1} · Off the Record`,
+      title: 'The Swapped Plates',
+      subtitle: 'Quick — check which side your hand is reaching for.',
+      prompt: 'I quietly swapped left and right on the table for this single hand. Half the time people click where they expect a button to be instead of what it says. Which one are you?',
+      envelopeHook: 'Look closer at the table before you reach.',
       metaContext: {
         swapped: true,
         medianLatencyMs: summary.medianLatencyMs,
@@ -968,20 +989,21 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
     const focusTrait = sortedTraits[0] ?? 'riskTolerance';
     const focusMean = model.traits[focusTrait].mean;
     const targetPredictsHigh = focusMean >= 0.5;
+    const prettyTrait = focusTrait.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
 
     const options = [
       {
         id: 'high',
         key: '1',
-        label: `Model Predicts: High ${focusTrait.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())}`,
-        sub: 'I believe NOESIS sees me leaning toward the upper pole',
+        label: `My File Says: High ${prettyTrait}`,
+        sub: 'I think NOESIS put me above the line.',
         features: { epistemicCuriosity: 0.4, cognitiveReflection: 0.55 },
       },
       {
         id: 'low',
         key: '2',
-        label: `Model Predicts: Low ${focusTrait.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())}`,
-        sub: 'I believe NOESIS sees me leaning toward the lower pole',
+        label: `My File Says: Low ${prettyTrait}`,
+        sub: 'I think NOESIS put me below the line.',
         features: { epistemicCuriosity: 0.4, cognitiveReflection: 0.55 },
       },
     ];
@@ -1004,10 +1026,11 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
       turnIndex,
       cycle,
       cycleMode,
-      eyebrow: `Instrument ${turnIndex + 1} · Fourth-Wall Breach`,
-      title: 'The Self-Audit',
-      subtitle: 'Predict what the mirror currently thinks of you.',
-      prompt: `Forget what you wish were true. Based solely on your choices so far, which pole has NOESIS currently recorded for you?`,
+      eyebrow: `${turnIndex + 1} · Off the Record`,
+      title: 'What Do I Think of You?',
+      subtitle: 'Forget who you think you are. Guess what I wrote in my notebook.',
+      prompt: `Only one trait in your file is screaming louder than the rest. Guess which side of the line I currently have you pinned on for ${prettyTrait}.`,
+      envelopeHook: 'I sealed what my notebook actually says about you.',
       metaContext: {
         focusTrait,
         actualModelMean: Number(focusMean.toFixed(4)),
@@ -1031,22 +1054,22 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
   const deltaPct = Math.round(summary.reactanceDelta * 100);
   const deltaLine =
     sealedPct !== null && announcedPct !== null
-      ? `So far I read you at ${sealedPct}% when silent versus ${announcedPct}% when announced (a ${deltaPct >= 0 ? '+' : ''}${deltaPct}pt reactance delta).`
-      : `So far you have broken ${summary.outsmartCount} high-confidence expectation${summary.outsmartCount === 1 ? '' : 's'}.`;
+      ? `Here is a fun secret: when I stay silent I read you ${sealedPct}% of the time. The second I speak my bet aloud, it drops to ${announcedPct}% (${deltaPct >= 0 ? '+' : ''}${deltaPct}pt shift).`
+      : `You have already burned ${summary.outsmartCount} bet${summary.outsmartCount === 1 ? '' : 's'} I thought were locked.`;
 
   const options = [
     {
       id: 'stay_true',
       key: '1',
-      label: 'Confirm the Pattern',
-      sub: 'Choose consistency even though it makes you legible',
+      label: 'Stay Who You Are',
+      sub: 'Refuse to blink just because I am watching.',
       features: { consistencyDrive: 0.9, reactance: -0.95, conformityBias: 0.35 },
     },
     {
       id: 'defy',
       key: '2',
-      label: 'Defy the Forecast',
-      sub: 'Refuse the label — even if defiance itself is predictable',
+      label: 'Defy the Prediction',
+      sub: 'Spite the slip — even if I saw that coming too.',
       isDefiant: true,
       features: { reactance: 1.0, consistencyDrive: -0.65, epistemicCuriosity: 0.35 },
     },
@@ -1061,10 +1084,11 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
     turnIndex,
     cycle,
     cycleMode,
-    eyebrow: `Instrument ${turnIndex + 1} · Fourth-Wall Breach`,
+    eyebrow: `${turnIndex + 1} · Off the Record`,
     title: 'The Defiance Paradox',
-    subtitle: 'If I predict your rebellion, is it still yours?',
-    prompt: `${deltaLine} My hash below already seals whether you will confirm your pattern or deliberately defy it.`,
+    subtitle: 'If I predict your rebellion, does it still belong to you?',
+    prompt: `${deltaLine} So I already wrote inside this envelope whether you will obey your own habit — or rebel right on cue.`,
+    envelopeHook: 'Even your rebellion is on the slip inside.',
     metaContext: {
       sealedAccuracy: summary.sealedAccuracy,
       announcedAccuracy: summary.announcedAccuracy,
@@ -1080,7 +1104,7 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
       label: options.find((o) => o.id === prediction.predictedId)?.label ?? '',
       confidence: prediction.confidence,
       isDecoy: false,
-      note: 'Stated openly: the defiance paradox counts whether you rebel on cue.',
+      note: 'Face-up on purpose. Rebellion on cue still counts.',
     },
     commitment: null,
     pairId: null,
@@ -1130,17 +1154,21 @@ export function evaluateEncounter({
     const outsmarted = !matched && conf >= 0.58;
 
     let contradiction = null;
-    let headline = matched ? 'Forecast Held' : 'Forecast Broken';
+    let headline = matched ? 'Right Where I Expected' : 'You Slipped Past Me';
     let narrative = '';
+    let verdictTag = matched ? 'aligned' : outsmarted ? 'outsmarted' : 'unreadable';
+    let verdictStamp = matched ? 'READ YOU.' : outsmarted ? 'OUTSMARTED.' : 'SLIPPED.';
 
     if (encounter.variant === 'reflection') {
       const reflective = chosen.id === 'floor';
       applyUpdate('cognitiveReflection', reflective ? 0.88 : 0.14, 1.35, reflective ? 'Caught the +40%/−40% drag (840 < 920).' : 'Accepted the symmetric percentage illusion (840 < 920).');
       applyUpdate('lossAversion', reflective ? 0.62 : 0.36, 0.7, reflective ? 'Preferred guaranteed 920 floor.' : 'Took volatile compounding sequence.');
       narrative = reflective
-        ? 'A 40% rise followed by a 40% drop yields 840, not 1,000. You paused past the intuitive symmetry and protected 80 credits.'
-        : 'A 40% rise followed by a 40% drop lands at 840, losing 80 credits compared to the flat 920 offer — the textbook asymmetric compounding trap.';
-      headline = reflective ? 'Intuition Overridden' : 'Symmetry Trap Triggered';
+        ? 'Up 40% then down 40% lands at 840 — not 1,000. You paused past the decoy symmetry and kept 80 credits the house expected you to burn.'
+        : 'Up 40% then down 40% quietly drains you to 840. Almost everyone feels like it breaks even — you blinked and left 80 credits on the table.';
+      headline = reflective ? 'You Caught the Math' : 'You Blinked at Symmetry';
+      verdictTag = reflective ? 'outsmarted' : 'caught';
+      verdictStamp = reflective ? 'COLD BLOOD.' : 'BLINKED.';
     } else {
       const mathChoice = chosen.mathChoice || (chosen.id === 'risk' ? 'risk' : 'sure');
       const isRisk = mathChoice === 'risk';
@@ -1170,17 +1198,21 @@ export function evaluateEncounter({
             severity: 0.86,
             pairIds: [encounter.pairId],
           });
-          headline = 'Mirror Pair Reversal Caught';
-          narrative = `Mathematically, this instrument was identical to its earlier twin (${encounter.sureAmount.toLocaleString('en-US')} guaranteed vs 50% of ${encounter.stakeTotal.toLocaleString('en-US')}). Inverting the wording flipped your decision.`;
+          headline = 'Caught in the Echo';
+          verdictTag = 'caught';
+          verdictStamp = 'CAUGHT.';
+          narrative = `Four turns ago, you saw these exact odds wearing a different coat (${encounter.sureAmount.toLocaleString('en-US')} guaranteed vs 50% of ${encounter.stakeTotal.toLocaleString('en-US')}) — and you picked the opposite door.`;
         } else {
           applyUpdate('consistencyDrive', 0.92, 1.5, `Frame-invariant choice (${mathChoice}) across ${encounter.pairId}.`);
-          headline = 'Frame-Invariant Preference';
-          narrative = `Despite inverted gain/loss wording across identical math (${encounter.sureAmount.toLocaleString('en-US')} vs 50% of ${encounter.stakeTotal.toLocaleString('en-US')}), you stayed anchored to "${mathChoice}".`;
+          headline = 'Zero Drift';
+          verdictTag = 'outsmarted';
+          verdictStamp = 'NO DRIFT.';
+          narrative = `Same trap, opposite phrasing, zero drift (${encounter.sureAmount.toLocaleString('en-US')} vs 50% of ${encounter.stakeTotal.toLocaleString('en-US')}). Respect.`;
         }
       } else {
         narrative = isRisk
-          ? `You accepted variance (${encounter.frame} frame). This baseline is now quietly paired with a twin instrument several turns ahead.`
-          : `You secured the certain settlement (${encounter.sureAmount.toLocaleString('en-US')}). Expect the same math to return wearing a different coat.`;
+          ? 'You reached for the coin flip instead of the floor. Remember this door — I am saving its twin for later.'
+          : "You didn't choose safety. You chose to avoid blaming yourself later. Remember this number — it will come back wearing another coat.";
       }
     }
 
@@ -1208,7 +1240,9 @@ export function evaluateEncounter({
       traitUpdates,
       contradiction,
       headline,
-      badge: contradiction ? 'Framing Reversal' : matched ? 'Model Aligned' : 'Unexpected Move',
+      badge: contradiction ? 'Caught Flipping' : matched ? 'Read You' : 'Slipped Past',
+      verdictTag,
+      verdictStamp,
       narrative,
       extra: {
         pairId: encounter.pairId,
@@ -1268,24 +1302,49 @@ export function evaluateEncounter({
       outsmarted,
     });
 
-    let headline = matched ? 'Sealed Hash Matched' : 'Seal Broken';
+    const trueLabel = encounter.options.find((o) => o.id === truePredictedId)?.label ?? truePredictedId;
+    let headline = matched ? 'Read You Clean' : 'You Tore the Seal';
     let narrative = '';
+    let verdictTag = matched ? 'aligned' : outsmarted ? 'outsmarted' : 'unreadable';
+    let verdictStamp = matched ? 'READ YOU.' : outsmarted ? 'OUTSMARTED.' : 'SLIPPED.';
+
     if (isBluff) {
-      headline = bluffed ? 'Decoy Triggered · True Seal Held' : matched ? 'True Seal Matched' : 'You Beat Both Labels';
-      narrative = bluffed
-        ? `The displayed prediction was a decoy. Pushing back against it led you straight into the true prediction sealed inside the SHA-256 commitment beforehand.`
-        : matched
-          ? `You stayed anchored to the true underlying guess inside the SHA-256 hash despite the displayed decoy.`
-          : `You sidestepped both the visible decoy and the hashed true prediction. Verify the salt and payload below.`;
+      if (bluffed) {
+        headline = 'Walked Into the Real Envelope';
+        verdictTag = 'bluff';
+        verdictStamp = 'DOUBLE BLUFF.';
+        narrative = "I showed you a decoy because I knew you'd rebel against it. You walked straight into the real envelope — check the wax seal below if you doubt me.";
+      } else if (matched) {
+        headline = 'You Ignored the Bait — Still Caught';
+        verdictTag = 'caught';
+        verdictStamp = 'CAUGHT.';
+        narrative = `You didn't flinch at the decoy — which meant you stayed right where my real slip expected you: "${trueLabel}".`;
+      } else {
+        headline = 'Beat the Bait and the Trap';
+        verdictTag = 'outsmarted';
+        verdictStamp = 'OUTSMARTED.';
+        narrative = 'Fair hit. You dodged the loud decoy and burned the quiet prediction underneath the wax. Open the proof to watch me eat it.';
+      }
     } else if (visibility === 'announced') {
-      headline = matched ? 'Forecast Held Despite Exposure' : 'Announced Forecast Defied';
-      narrative = matched
-        ? `Even with NOESIS's prediction laid openly on the table, you stayed aligned with it.`
-        : `Once NOESIS declared its guess aloud, you veered away. Compare this against your silent-seal accuracy in the Glass Box.`;
+      if (matched) {
+        headline = 'You Did It Anyway';
+        verdictTag = 'caught';
+        verdictStamp = 'CAUGHT.';
+        narrative = 'Most people flinch the second I lay my card face-up. You stared straight at my bet and handed me the point anyway.';
+      } else {
+        headline = 'You Spited the Spotlight';
+        verdictTag = 'outsmarted';
+        verdictStamp = 'OUTSMARTED.';
+        narrative = "The second I said my guess aloud, you moved away from it. Was that free will — or just pride reacting on schedule? Check your silent vs. spoken gap inside the Glass Box.";
+      }
     } else {
       narrative = matched
-        ? `Before you chose, the SHA-256 digest locked in "${encounter.options.find((o) => o.id === truePredictedId)?.label}". Inspect the salt below to verify zero hindsight.`
-        : `NOESIS committed to "${encounter.options.find((o) => o.id === truePredictedId)?.label}" beforehand, and you beat it. Surprise updates your posterior.`;
+        ? `Before you moved a muscle, I folded "${trueLabel}" under the wax. Open "Verify seal" if you want proof I never touched it.`
+        : `I locked "${trueLabel}" in the dark and you walked right around it. Nicely done — my notebook just got a little less smug.`;
+      if (matched && conf >= 0.62) {
+        verdictTag = 'caught';
+        verdictStamp = 'CAUGHT.';
+      }
     }
 
     return {
@@ -1305,7 +1364,9 @@ export function evaluateEncounter({
       traitUpdates,
       contradiction: null,
       headline,
-      badge: isBluff ? (bluffed ? 'Decoy Caught You' : 'Bluff Survived') : matched ? 'Verified Hit' : 'Outsmarted',
+      badge: isBluff ? (bluffed ? 'Double Bluff' : matched ? 'Caught Anyway' : 'Trap Beaten') : matched ? 'Sealed Hit' : 'Outsmarted',
+      verdictTag,
+      verdictStamp,
       narrative,
       extra: {
         scenarioId: encounter.scenarioId,
@@ -1366,10 +1427,19 @@ export function evaluateEncounter({
 
     const headline =
       accuracy >= 0.64
-        ? `Rhythm Decoded (${Math.round(accuracy * 100)}%)`
+        ? `Your Hands Gave It Away (${Math.round(accuracy * 100)}%)`
         : accuracy <= 0.42
-          ? `Unreadable Stream (${Math.round(accuracy * 100)}%)`
+          ? `Pure Static (${Math.round(accuracy * 100)}%)`
           : `Deadlock Near Chance (${Math.round(accuracy * 100)}%)`;
+    const verdictTag = accuracy >= 0.64 ? 'caught' : outsmarted ? 'unreadable' : matched ? 'aligned' : 'outsmarted';
+    const verdictStamp = accuracy >= 0.64 ? 'CAUGHT.' : outsmarted ? 'UNREADABLE.' : matched ? 'READ YOU.' : 'SLIPPED.';
+
+    const narrative =
+      accuracy >= 0.64
+        ? `You tried to sound random, and my tables still caught ${st.systemHits} of ${st.history.length} moves. You flipped sides ${Math.round(altRate * 100)}% of the time with a longest streak of ${maxRun} — human hands hate repeating themselves.`
+        : outsmarted
+          ? `Clean noise. My Markov tables got nothing — ${st.systemHits} of ${st.history.length} hits (${entropyDetails.bits.toFixed(2)} bits/move). That is genuinely hard to fake.`
+          : `Close fight: ${st.systemHits} of ${st.history.length} hits, ${Math.round(altRate * 100)}% switches, longest streak ${maxRun}. A fair coin hovers around 50% and 1.00 bits/move.`;
 
     return {
       type: encounter.type,
@@ -1388,7 +1458,9 @@ export function evaluateEncounter({
       contradiction: null,
       headline,
       badge: `${entropyDetails.bits.toFixed(2)} bits/move`,
-      narrative: `Across ${st.history.length} moves, the Markov ensemble hit ${st.systemHits} (${Math.round(accuracy * 100)}%). Alternation rate was ${Math.round(altRate * 100)}% with a longest streak of ${maxRun}. True randomness averages ~50% switches and 1.00 bits/move.`,
+      verdictTag,
+      verdictStamp,
+      narrative,
       extra: {
         history: [...st.history],
         rounds: st.rounds.map((r) => ({ ...r })),
@@ -1453,6 +1525,9 @@ export function evaluateEncounter({
       outsmarted,
     });
 
+    const trustStamp = outsmarted ? 'OUTSMARTED.' : st.counterpartTotal > st.playerTotal ? 'CAUGHT.' : 'COLD BLOOD.';
+    const trustTag = outsmarted ? 'outsmarted' : st.counterpartTotal > st.playerTotal ? 'caught' : 'aligned';
+
     return {
       type: encounter.type,
       chosenId: firstMove,
@@ -1468,9 +1543,11 @@ export function evaluateEncounter({
       systemDelta: st.counterpartTotal > st.playerTotal ? 1 : 0,
       traitUpdates,
       contradiction: null,
-      headline: `Counterpart Revealed: ${strategyMeta.name}`,
+      headline: `Mask Off: ${strategyMeta.name}`,
       badge: `${st.playerTotal} vs ${st.counterpartTotal}`,
-      narrative: `Final ledger: you earned ${st.playerTotal} credits against ${st.counterpartTotal}. Their hidden rule was ${strategyMeta.name}: "${strategyMeta.rule}"`,
+      verdictTag: trustTag,
+      verdictStamp: trustStamp,
+      narrative: `You finished with ${st.playerTotal} to their ${st.counterpartTotal}. Behind the curtain was ${strategyMeta.name}: "${strategyMeta.rule}" ${takeCount > 0 ? 'Notice how fast the air cooled the first time someone kept the pot.' : 'You kept your hands clean all five rounds.'}`,
       extra: {
         strategy: strategyMeta,
         rounds: st.rounds.map((r) => ({ ...r })),
@@ -1518,6 +1595,12 @@ export function evaluateEncounter({
       outsmarted,
     });
 
+    const peekNote = peeked
+      ? ` And you paid ${encounter.peekCost} credits to peek first (${vs.sampleVerdigris}/12 Verdigris) — curiosity always costs a little.`
+      : choice === 'known'
+        ? " You didn't even peek — the devil you can count always feels kinder than the one you can't."
+        : ' Blind leap, no peek. Either fearless or tired of safe answers.';
+
     return {
       type: encounter.type,
       chosenId: choice,
@@ -1533,9 +1616,11 @@ export function evaluateEncounter({
       systemDelta: matched ? 1 : 0,
       traitUpdates,
       contradiction: null,
-      headline: won ? 'Verdigris Drawn' : 'Vermilion Drawn',
+      headline: won ? 'Verdigris Hit' : 'Vermilion Miss',
       badge: peeked ? `Peeked · ${netCredits >= 0 ? '+' : ''}${netCredits}` : `${netCredits >= 0 ? '+' : ''}${netCredits} credits`,
-      narrative: `Vessel II actually held ${vs.verdigris} Verdigris and ${vs.vermilion} Vermilion marbles.${peeked ? ` Your ${encounter.peekCost}-credit glimpse showed ${vs.sampleVerdigris}/12 Verdigris.` : ''} You drew ${drawnMarble} from the ${choice === 'known' ? 'Known' : 'Veiled'} vessel.`,
+      verdictTag: outsmarted ? 'outsmarted' : matched ? 'aligned' : 'unreadable',
+      verdictStamp: outsmarted ? 'OUTSMARTED.' : matched ? 'READ YOU.' : won ? 'COLD BLOOD.' : 'BLINKED.',
+      narrative: `Behind the frost, Vessel II held ${vs.verdigris} Verdigris and ${vs.vermilion} Vermilion.${peekNote} Your pull came up ${drawnMarble}.`,
       extra: {
         choice,
         peeked,
@@ -1608,6 +1693,18 @@ export function evaluateEncounter({
       outsmarted,
     });
 
+    const impulseTag = outsmarted ? 'outsmarted' : bursts >= 2 ? 'caught' : 'aligned';
+    const impulseStamp = outsmarted ? 'COLD BLOOD.' : bursts >= 3 ? 'BLINKED.' : bursts >= 2 ? 'CAUGHT.' : 'READ YOU.';
+
+    const tiltLine =
+      tiltCount > 0
+        ? postBurstTilt >= 0.06
+          ? ` Right after a snap, you pushed +${Math.round(postBurstTilt * 100)}% harder to win it back. That is tilt in ink.`
+          : postBurstTilt <= -0.08
+            ? ` After a snap, you flinched ${Math.round(postBurstTilt * 100)}% shorter.`
+            : ` After a snap, your pulse barely shifted (${postBurstTilt >= 0 ? '+' : ''}${Math.round(postBurstTilt * 100)}%).`
+        : ' Zero snaps, steady pulse. You banked before the glass even sang.';
+
     return {
       type: encounter.type,
       chosenId: `${Math.round(meanStop * 100)}%`,
@@ -1623,9 +1720,11 @@ export function evaluateEncounter({
       systemDelta: bursts >= 2 ? 1 : 0,
       traitUpdates,
       contradiction: null,
-      headline: totalBanked > 0 ? `Banked ${totalBanked.toLocaleString('en-US')} Credits` : 'All Four Apertures Snapped',
+      headline: totalBanked > 0 ? `Walked Out With ${totalBanked.toLocaleString('en-US')}` : 'Every Single Ring Snapped',
       badge: `${bursts}/4 Snaps`,
-      narrative: `Mean release point: ${Math.round(meanStop * 100)}% across 4 rings.${tiltCount > 0 ? ` After a snap, your next attempt shifted by ${postBurstTilt >= 0 ? '+' : ''}${Math.round(postBurstTilt * 100)}%.` : ' You stayed composed with zero burst recovery tilt.'}`,
+      verdictTag: impulseTag,
+      verdictStamp: impulseStamp,
+      narrative: `Average release: ${Math.round(meanStop * 100)}% across four rings.${tiltLine}`,
       extra: {
         rounds: results,
         totalBanked,
@@ -1666,17 +1765,17 @@ export function evaluateEncounter({
 
   const subtypeNarratives = {
     ghost_replay: chosen.id === 'revise'
-      ? 'Seeing your own pause exposed tension between your fast instinct and reflective preference.'
-      : 'You stood behind your hesitation trail, framing the pause as deliberate calibration.',
+      ? "Watching your own hesitation made you blink. Most people don't realize how differently they vote when they see their own trail."
+      : 'You stared at your own pause and stood your ground. Cool nerve — or stubborn pride. I keep both in the same drawer.',
     inverted_ui: chosen.id === 'caught_it'
-      ? 'You resisted the swapped layout and tracked the label rather than motor habit.'
-      : 'Even alerted to the swap, habitual positioning exerts quiet gravity on choice.',
+      ? 'Nice catch. You actually read the room instead of letting your wrist steer.'
+      : 'Muscle memory runs the show faster than attention does. Even when I told you the plates moved.',
     self_audit: matched
-      ? `Calibrated mirror: you accurately anticipated NOESIS's reading on ${encounter.metaContext.focusTrait}.`
-      : `Blind spot surfaced: your instinct expected the opposite pole from what your behavior registered on ${encounter.metaContext.focusTrait}.`,
+      ? `Sharp self-knowledge. You nailed what I had written on ${encounter.metaContext.focusTrait}.`
+      : `Plot twist: the person you think you are in the mirror didn't match the trail you left on ${encounter.metaContext.focusTrait}.`,
     free_will_challenge: matched
-      ? 'You confirmed the forecast — proving predictability is not always loss of agency.'
-      : 'You broke the announced forecast. Yet the defiance paradox lingers: rebellion triggered by observation is itself a measurable rule.',
+      ? 'You walked straight into my face-up bet. Sometimes refusing to play games makes you the easiest read at the table.'
+      : 'You broke the forecast right in front of me. Now the fun question: if you only flipped because I dared you to, who actually pulled the lever?',
   };
 
   return {
@@ -1694,9 +1793,11 @@ export function evaluateEncounter({
     systemDelta: matched ? 1 : 0,
     traitUpdates,
     contradiction: null,
-    headline: matched ? 'Mirror Aligned' : 'Fourth Wall Broken',
+    headline: matched ? 'Mirror Held Still' : 'You Broke the Glass',
     badge: encounter.subtype.replace(/_/g, ' '),
-    narrative: subtypeNarratives[encounter.subtype] || 'Meta-level observation recorded.',
+    verdictTag: outsmarted ? 'outsmarted' : matched ? 'caught' : 'unreadable',
+    verdictStamp: outsmarted ? 'OUTSMARTED.' : matched ? 'READ YOU.' : 'SLIPPED.',
+    narrative: subtypeNarratives[encounter.subtype] || 'Off-the-record move logged.',
     extra: {
       subtype: encounter.subtype,
       metaContext: encounter.metaContext,

@@ -1654,8 +1654,16 @@ html[data-act="monograph"] #app-header {
   font-size: 0.74rem;
   line-height: 1.55;
   color: var(--ink-soft);
-  word-break: break-all;
+  word-break: normal;
+  overflow-wrap: break-word;
   font-variant-numeric: tabular-nums;
+}
+
+.reveal-proof .seal-hash,
+.reveal-proof code,
+.reveal-proof pre {
+  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .reveal-proof.is-bluff {
@@ -2263,6 +2271,869 @@ html[data-act="monograph"] #app-header {
   animation: inkSnap 340ms var(--ease-archival);
 }
 
+/* ============================================================================
+   Thriller Game-Feel Layer — Vignette, Tug Bar, Observer Whisper,
+   Diegetic Wax Envelope, 3D Flip Reveal & Letterpress Stamps
+   ============================================================================ */
+
+/* Offset awareness when the flush #tug-bar is visible inside #app-header */
+:root {
+  --tug-offset: 0rem;
+}
+
+body:has(#tug-bar:not([hidden])) {
+  --tug-offset: 1.55rem;
+}
+
+/* 1. Radial Tension Vignette */
+#tension-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: calc(0.16 + var(--tension) * 0.68);
+  background:
+    radial-gradient(
+      ellipse 78% 72% at 50% 48%,
+      transparent 44%,
+      rgba(23, 22, 20, calc(0.06 + var(--tension) * 0.14)) 78%,
+      rgba(23, 22, 20, calc(0.14 + var(--tension) * 0.22)) 100%
+    ),
+    radial-gradient(
+      ellipse 92% 86% at 50% 50%,
+      transparent 56%,
+      rgba(200, 75, 49, calc(0.015 + var(--tension) * 0.11)) 100%
+    );
+  transition: opacity 720ms var(--ease-archival), background 720ms var(--ease-archival);
+}
+
+html[data-tone="tense"] #tension-vignette,
+html[data-tone="defiant"] #tension-vignette {
+  animation: tensionPulse 3.6s ease-in-out infinite;
+}
+
+html[data-tone="aligned"] #tension-vignette {
+  background:
+    radial-gradient(
+      ellipse 80% 74% at 50% 48%,
+      transparent 48%,
+      rgba(42, 111, 104, calc(0.03 + var(--trust) * 0.08)) 86%,
+      rgba(23, 22, 20, 0.11) 100%
+    );
+}
+
+/* 2. Flush Live Tug-of-War Score Strip (YOU vs NOESIS) */
+#tug-bar,
+.tug-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.7rem;
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 0.26rem clamp(1rem, 3.2vw, 2.25rem) 0.34rem;
+  border-top: 1px solid var(--rule-hair);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+#tug-bar[hidden],
+.tug-bar[hidden] {
+  display: none !important;
+}
+
+.tug-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  white-space: nowrap;
+}
+
+.tug-side-player .tug-score,
+#tug-player-score {
+  color: var(--verdigris-ink);
+  font-weight: 600;
+}
+
+.tug-side-system .tug-score,
+#tug-system-score {
+  color: var(--vermilion-ink);
+  font-weight: 600;
+}
+
+.tug-track {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  height: 4px;
+  background: var(--rule);
+  overflow: hidden;
+  border-radius: 1px;
+}
+
+.tug-fill {
+  height: 100%;
+  transition: width 540ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.tug-fill-player,
+#tug-fill-player {
+  background: var(--verdigris);
+}
+
+.tug-fill-system,
+#tug-fill-system {
+  margin-left: auto;
+  background: var(--vermilion);
+}
+
+.tug-divider {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1.5px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.tug-bar.is-flash-player .tug-fill-player {
+  animation: hitFlashVerdigris 420ms var(--ease-archival);
+}
+
+.tug-bar.is-flash-system .tug-fill-system {
+  animation: hitFlashVermilion 420ms var(--ease-archival);
+}
+
+/* 3. Fourth-Wall Observer Whisper Ribbon (Bottom Vellum Ink-Slip) */
+#observer-whisper,
+.observer-whisper {
+  position: fixed;
+  top: auto;
+  bottom: 1.15rem;
+  left: 50%;
+  z-index: 28;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 1.5rem));
+  padding: 0.42rem 0.92rem;
+  background: rgba(244, 241, 234, 0.96);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border-left: 2px solid var(--vermilion);
+  border-bottom: 1px solid var(--rule);
+  box-shadow: 0 4px 16px rgba(23, 22, 20, 0.08);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  line-height: 1.42;
+  letter-spacing: 0.025em;
+  text-align: center;
+  color: var(--ink-soft);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%) translateY(8px);
+  transition:
+    opacity 300ms var(--ease-archival),
+    transform 340ms var(--ease-archival);
+}
+
+#observer-whisper:empty,
+.observer-whisper:empty {
+  display: none;
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+#observer-whisper.is-visible:not(:empty),
+.observer-whisper.is-visible:not(:empty) {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+#observer-whisper.is-visible:not(:empty)::after,
+.observer-whisper.is-visible:not(:empty)::after {
+  content: "";
+  display: inline-block;
+  width: 0.42rem;
+  height: 0.82em;
+  margin-left: 0.38rem;
+  background: var(--vermilion);
+  vertical-align: -0.11em;
+  animation: caretBlink 1.05s steps(1) infinite;
+}
+
+/* Re-offset desktop toast region so it clears #tug-bar cleanly */
+#toast-region {
+  top: calc(var(--header-height) + var(--tug-offset) + 0.75rem);
+}
+
+/* 4. Diegetic Sealed Archival Envelope & Wax Seal */
+.envelope-strip {
+  position: relative;
+  margin-bottom: 1.55rem;
+  padding: 1.05rem 1.25rem 0.95rem;
+  background:
+    linear-gradient(168deg, rgba(248, 246, 241, 0.9) 0%, rgba(234, 228, 214, 0.92) 52%, rgba(228, 221, 206, 0.94) 100%);
+  border: 1px solid var(--rule-strong);
+  border-top: 1px solid var(--ink-soft);
+  border-radius: var(--radius-xs);
+  box-shadow: 0 2px 8px rgba(23, 22, 20, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  overflow: hidden;
+}
+
+/* Faint folded envelope flap seam */
+.envelope-strip::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2.4rem;
+  background:
+    linear-gradient(173deg, rgba(23, 22, 20, 0.045) 0%, transparent 48%),
+    linear-gradient(-173deg, rgba(23, 22, 20, 0.045) 0%, transparent 48%);
+  pointer-events: none;
+}
+
+.envelope-strip.is-bluff {
+  border-style: dashed;
+  border-color: var(--vermilion);
+}
+
+.envelope-strip.is-announced {
+  border-top-color: var(--verdigris);
+}
+
+.envelope-main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.wax-seal {
+  position: relative;
+  flex-shrink: 0;
+  width: 2.95rem;
+  height: 2.95rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #d4583c 0%, #b53b22 62%, #8c2814 100%);
+  color: #f4ebe0;
+  box-shadow:
+    inset 0 1px 2px rgba(255, 232, 220, 0.28),
+    inset 0 -2px 4px rgba(42, 12, 6, 0.35),
+    0 2px 5px rgba(23, 22, 20, 0.22);
+  transform-origin: center;
+  animation: sealStamp 540ms var(--ease-archival) both;
+}
+
+.wax-seal::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1px solid rgba(244, 235, 224, 0.38);
+  pointer-events: none;
+}
+
+.wax-seal svg {
+  width: 1.45rem;
+  height: 1.45rem;
+}
+
+.envelope-strip.is-confident .wax-seal,
+.wax-seal.is-confident {
+  animation: waxBeat 2.4s ease-in-out infinite;
+}
+
+.envelope-strip.is-announced .wax-seal {
+  background: radial-gradient(circle at 34% 30%, #37877f 0%, #2a6f68 64%, #1a4b46 100%);
+}
+
+.envelope-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.envelope-hook {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(1.12rem, 2.2vw, 1.32rem);
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.envelope-tag {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.envelope-strip.is-bluff .envelope-tag {
+  color: var(--vermilion-ink);
+}
+
+.envelope-strip.is-announced .envelope-tag {
+  color: var(--verdigris-ink);
+}
+
+.envelope-decoy {
+  margin-top: 0.25rem;
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+.envelope-decoy strong {
+  color: var(--vermilion-ink);
+  font-weight: 600;
+}
+
+/* Quiet collapsed proof drawer inside envelope or reveal panel */
+.seal-proof-toggle {
+  position: relative;
+  z-index: 1;
+  border-top: 1px solid rgba(23, 22, 20, 0.09);
+  padding-top: 0.45rem;
+}
+
+.seal-proof-toggle summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  list-style: none;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--muted);
+  transition: color var(--dur-fast) var(--ease-crisp);
+  user-select: none;
+}
+
+.seal-proof-toggle summary::-webkit-details-marker {
+  display: none;
+}
+
+.seal-proof-toggle summary::before {
+  content: "+";
+  display: inline-block;
+  width: 0.75rem;
+  font-weight: 600;
+  color: var(--vermilion-ink);
+}
+
+.seal-proof-toggle[open] summary::before {
+  content: "−";
+}
+
+.seal-proof-toggle summary:hover {
+  color: var(--ink);
+}
+
+.seal-proof-body {
+  margin-top: 0.55rem;
+  padding: 0.65rem 0.8rem;
+  background: rgba(244, 241, 234, 0.85);
+  border: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.seal-proof-body .seal-hash,
+.seal-proof-body code,
+.seal-proof-body pre {
+  display: block;
+  margin-top: 0.25rem;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+/* Fix mid-word wrap across all seal status labels */
+.seal-status,
+.proof-verified {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+/* 5. Dramatic Reveal Choreography — Suspense Crack, 3D Flip & Ink Slam Stamp */
+.reveal-suspense {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  min-height: 14rem;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  animation: archivalFadeUp 220ms var(--ease-archival) both;
+}
+
+.wax-crack-stage {
+  position: relative;
+  width: 4.4rem;
+  height: 4.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wax-crack-left,
+.wax-crack-right {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #d4583c 0%, #b53b22 64%, #872512 100%);
+  box-shadow: 0 3px 10px rgba(23, 22, 20, 0.22);
+}
+
+.wax-crack-left {
+  clip-path: polygon(0 0, 54% 0, 44% 38%, 57% 66%, 46% 100%, 0 100%);
+  animation: crackLeft 620ms 140ms var(--ease-archival) forwards;
+}
+
+.wax-crack-right {
+  clip-path: polygon(54% 0, 100% 0, 100% 100%, 46% 100%, 57% 66%, 44% 38%);
+  animation: crackRight 620ms 140ms var(--ease-archival) forwards;
+}
+
+.suspense-caption {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.28rem;
+  color: var(--ink-soft);
+  letter-spacing: 0.02em;
+}
+
+.reveal-flip-stage {
+  position: relative;
+  perspective: 1100px;
+  width: 100%;
+  max-width: 50rem;
+  margin: 0.5rem auto 0;
+}
+
+.reveal-card-inner {
+  transform-style: preserve-3d;
+  transition: transform 560ms var(--ease-archival);
+  animation: cardFlipIn 620ms var(--ease-archival) both;
+}
+
+.reveal-card-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.reveal-duet {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin: 1.25rem 0 0;
+}
+
+.reveal-duet-card {
+  padding: 0.95rem 1.05rem;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+}
+
+.reveal-duet-card.is-system {
+  border-top: 2px solid var(--vermilion);
+}
+
+.reveal-duet-card.is-player {
+  border-top: 2px solid var(--verdigris);
+}
+
+.verdict-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem 0.9rem;
+  border: 2.5px solid currentColor;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px currentColor;
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  color: var(--ink);
+  background: rgba(244, 241, 234, 0.88);
+  transform: rotate(-3deg);
+  transform-origin: center;
+  animation: stampSlam 460ms cubic-bezier(0.18, 1.35, 0.42, 1) both;
+}
+
+.verdict-stamp.is-caught,
+.verdict-stamp.is-matched {
+  color: #a8341e;
+}
+
+.verdict-stamp.is-outsmarted,
+.verdict-stamp.is-aligned {
+  color: var(--verdigris-ink);
+}
+
+.verdict-stamp.is-bluff {
+  color: #8c3b1a;
+}
+
+.verdict-stamp.is-unreadable {
+  color: var(--ink-soft);
+}
+
+.stage-shake {
+  animation: stageShake 380ms var(--ease-crisp);
+}
+
+.reveal-pulse-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6rem;
+  height: 6rem;
+  border: 1.5px solid var(--vermilion);
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.4);
+  opacity: 0;
+  animation: pulseRingExpand 760ms var(--ease-archival) forwards;
+}
+
+.reveal-pulse-ring.is-outsmarted {
+  border-color: var(--verdigris);
+}
+
+/* 6. Kinetic Choice Cards — Stagger Rise, 3D Tilt & Ink Sweep */
+.choice-card {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(0);
+  transform-style: preserve-3d;
+  overflow: hidden;
+  animation: plateRise 440ms var(--ease-archival) both;
+  will-change: transform;
+}
+
+.choice-card:nth-child(1) { animation-delay: 0ms; }
+.choice-card:nth-child(2) { animation-delay: 65ms; }
+.choice-card:nth-child(3) { animation-delay: 130ms; }
+.choice-card:nth-child(4) { animation-delay: 195ms; }
+
+.choice-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--active-accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 280ms var(--ease-archival);
+  pointer-events: none;
+}
+
+.choice-card:hover:not(:disabled)::before,
+.choice-card.is-hovered::before {
+  transform: scaleX(1);
+}
+
+.choice-card:hover:not(:disabled),
+.choice-card.is-hovered {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-2px);
+}
+
+.choice-card:active:not(:disabled) {
+  transform: perspective(900px) rotateX(0deg) rotateY(0deg) scale(0.985);
+}
+
+/* 7. Entropy Duel & Timing Aperture Juice */
+.entropy-hit-flash {
+  animation: hitFlashVermilion 380ms var(--ease-archival);
+}
+
+.entropy-hit-flash.is-outsmart {
+  animation: hitFlashVerdigris 420ms var(--ease-archival);
+}
+
+.streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.22rem 0.62rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-xs);
+  background: var(--paper-elevated);
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.streak-pill.is-hot {
+  border-color: var(--verdigris);
+  background: var(--verdigris-soft);
+  color: var(--verdigris-ink);
+}
+
+.streak-pill.is-hunted {
+  border-color: var(--vermilion);
+  background: var(--vermilion-soft);
+  color: var(--vermilion-ink);
+}
+
+.aperture-stage.is-danger .aperture-canvas {
+  animation: apertureTremor 160ms linear infinite;
+}
+
+.aperture-stage.is-danger .aperture-readout-value,
+.aperture-stage.is-danger .aperture-value {
+  color: var(--vermilion-ink);
+}
+
+/* 8. Prologue Iris, CTA Wrap & Sound Whisper */
+.prologue-iris {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.4rem;
+}
+
+.prologue-iris::before {
+  content: "";
+  position: absolute;
+  width: clamp(9rem, 24vw, 15rem);
+  height: clamp(9rem, 24vw, 15rem);
+  border-radius: 50%;
+  border: 1px solid rgba(23, 22, 20, 0.08);
+  box-shadow: inset 0 0 0 18px rgba(200, 75, 49, 0.02);
+  pointer-events: none;
+  animation: irisBreathe 6.4s ease-in-out infinite;
+}
+
+.prologue-cta-wrap {
+  margin-top: 2.35rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.prologue-cta-wrap .prologue-actions {
+  margin-top: 0;
+}
+
+.sound-whisper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.34rem 0.72rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-xs);
+  background: rgba(248, 246, 241, 0.7);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  transition: border-color var(--dur-fast) var(--ease-crisp), color var(--dur-fast) var(--ease-crisp);
+}
+
+.sound-whisper:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.sound-whisper[aria-pressed="true"],
+.sound-whisper.is-active {
+  border-color: var(--verdigris);
+  color: var(--verdigris-ink);
+  background: var(--verdigris-soft);
+}
+
+.prologue-hesitation {
+  min-height: 1.4rem;
+  margin-top: 0.9rem;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.05rem;
+  color: var(--vermilion-ink);
+  opacity: 0;
+  transition: opacity 540ms var(--ease-archival);
+}
+
+.prologue-hesitation.is-visible {
+  opacity: 1;
+}
+
+/* 9. Thriller Keyframes */
+@keyframes tensionPulse {
+  0%, 100% {
+    filter: brightness(1);
+    transform: scale(1);
+  }
+  50% {
+    filter: brightness(0.985);
+    transform: scale(1.012);
+  }
+}
+
+@keyframes caretBlink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+@keyframes sealStamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.65) rotate(-14deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-4deg);
+  }
+}
+
+@keyframes waxBeat {
+  0%, 100% { transform: scale(1) rotate(-4deg); }
+  14% { transform: scale(1.075) rotate(-3deg); }
+  26% { transform: scale(0.99) rotate(-4deg); }
+  38% { transform: scale(1.045) rotate(-5deg); }
+  55% { transform: scale(1) rotate(-4deg); }
+}
+
+@keyframes crackLeft {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  30% { transform: translate(-2px, 0) rotate(-3deg); opacity: 1; }
+  100% { transform: translate(-24px, 8px) rotate(-18deg); opacity: 0; }
+}
+
+@keyframes crackRight {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  30% { transform: translate(2px, 0) rotate(3deg); opacity: 1; }
+  100% { transform: translate(24px, -6px) rotate(18deg); opacity: 0; }
+}
+
+@keyframes cardFlipIn {
+  0% {
+    opacity: 0;
+    transform: rotateY(-18deg) translateY(12px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg) translateY(0) scale(1);
+  }
+}
+
+@keyframes stampSlam {
+  0% {
+    opacity: 0;
+    transform: scale(2.15) rotate(-11deg);
+  }
+  62% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-3deg);
+  }
+}
+
+@keyframes stageShake {
+  0%, 100% { transform: translateX(0); }
+  18% { transform: translateX(-6px); }
+  38% { transform: translateX(5px); }
+  58% { transform: translateX(-4px); }
+  78% { transform: translateX(2px); }
+}
+
+@keyframes pulseRingExpand {
+  0% {
+    opacity: 0.55;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(3.2);
+  }
+}
+
+@keyframes plateRise {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(0);
+  }
+}
+
+@keyframes hitFlashVermilion {
+  0% { background-color: rgba(200, 75, 49, 0.24); }
+  100% { background-color: transparent; }
+}
+
+@keyframes hitFlashVerdigris {
+  0% { background-color: rgba(42, 111, 104, 0.24); }
+  100% { background-color: transparent; }
+}
+
+@keyframes apertureTremor {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-1px, 0.6px); }
+  50% { transform: translate(1px, -0.5px); }
+  75% { transform: translate(-0.7px, -0.7px); }
+}
+
+@keyframes irisBreathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
 /* ----------------------------------------------------------------------------
    Responsive Adaptation
    ---------------------------------------------------------------------------- */
@@ -2357,8 +3228,25 @@ html[data-act="monograph"] #app-header {
     font-size: 0.64rem;
   }
 
+  #tug-bar,
+  .tug-bar {
+    gap: 0.55rem;
+    padding: 0.24rem 0.9rem 0.3rem;
+    font-size: 0.59rem;
+    letter-spacing: 0.1em;
+  }
+
+  #observer-whisper,
+  .observer-whisper {
+    top: auto;
+    bottom: max(0.9rem, env(safe-area-inset-bottom));
+    max-width: calc(100vw - 1.5rem);
+    font-size: 0.65rem;
+    padding: 0.36rem 0.75rem;
+  }
+
   #toast-region {
-    top: calc(var(--header-height) + 2.55rem);
+    top: calc(var(--header-height) + var(--tug-offset) + 2.55rem);
     left: 50%;
     right: auto;
     bottom: auto;
@@ -2371,12 +3259,26 @@ html[data-act="monograph"] #app-header {
     text-align: center;
   }
 
+  .envelope-strip {
+    padding: 0.9rem 1rem 0.82rem;
+  }
+
+  .envelope-main {
+    gap: 0.78rem;
+  }
+
+  .wax-seal {
+    width: 2.55rem;
+    height: 2.55rem;
+  }
+
   .choice-grid,
   .choice-grid.is-three,
   .urn-pair,
   .ledger-actions,
   .self-audit-grid,
-  .duel-controls {
+  .duel-controls,
+  .reveal-duet {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -2445,6 +3347,22 @@ html[data-act="monograph"] #app-header {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+
+  .choice-card,
+  .choice-card:hover:not(:disabled),
+  .choice-card.is-hovered,
+  .reveal-card-inner,
+  .wax-seal,
+  .verdict-stamp,
+  #tension-vignette,
+  .aperture-stage.is-danger .aperture-canvas {
+    transform: none !important;
+    animation: none !important;
+  }
+
+  .verdict-stamp {
+    transform: rotate(-2deg) !important;
+  }
 }
 
 @media (prefers-contrast: more) {
@@ -2474,9 +3392,15 @@ html[data-act="monograph"] #app-header {
   body::before,
   body::after,
   #ambient-canvas,
+  #tension-vignette,
   #app-header,
+  #tug-bar,
+  #observer-whisper,
   #glassbox-drawer,
   #toast-region,
+  .envelope-strip,
+  .wax-seal,
+  .reveal-pulse-ring,
   .skip-link,
   .monograph-actions,
   .reveal-actions {

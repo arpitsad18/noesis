@@ -10,10 +10,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#F4F1EA" />
-    <title>NOESIS — An Archival Instrument of Mind &amp; Prediction</title>
+    <title>NOESIS — Try to Outsmart the Mirror</title>
     <meta
       name="description"
-      content="A local-first cognitive mirror and game-theory instrument. Examine how you weigh risk, ambiguity, trust, and observation — entirely inside your browser."
+      content="A local-first psychological duel in warm ink and paper. Every prediction is sealed inside an envelope before you choose — try to prove you can't be read."
     />
     <link
       rel="icon"
@@ -32,6 +32,7 @@
     <a class="skip-link" href="#app-main">Skip to instrument</a>
 
     <canvas id="ambient-canvas" aria-hidden="true"></canvas>
+    <div id="tension-vignette" aria-hidden="true"></div>
 
     <header id="app-header">
       <div class="header-inner">
@@ -126,7 +127,31 @@
           </button>
         </div>
       </div>
+
+      <div id="tug-bar" class="tug-bar" aria-label="Mind duel balance" hidden>
+        <span class="tug-side tug-side-player">
+          <span class="tug-label">You</span>
+          <span id="tug-player-score" class="tug-score tabular">0</span>
+        </span>
+        <div class="tug-track" aria-hidden="true">
+          <div id="tug-fill-player" class="tug-fill tug-fill-player" style="width: 50%"></div>
+          <div id="tug-fill-system" class="tug-fill tug-fill-system" style="width: 50%"></div>
+          <span class="tug-divider"></span>
+        </div>
+        <span class="tug-side tug-side-system">
+          <span id="tug-system-score" class="tug-score tabular">0</span>
+          <span class="tug-label">Noesis</span>
+        </span>
+      </div>
     </header>
+
+    <div
+      id="observer-whisper"
+      class="observer-whisper"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
 
     <main id="app-main" tabindex="-1"></main>
 

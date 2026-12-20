@@ -1,11 +1,11 @@
 /**
- * NOESIS — Application Entry & Orchestrator
+ * NOESIS — Application Entry & Fourth-Wall Observer Orchestrator
  *
  * Connects the headless cognitive engine (`src/engine/session.js`), local-only
- * storage (`src/storage.js`), optional procedural audio (`src/audio.js`),
- * ambient Canvas 2D phase portrait (`src/ui/canvas.js`), all 7 instrument views
- * (`src/ui/views.js`), the transparent Glass Box (`src/ui/glassbox.js`), and
- * the Act IV Monograph dossier (`src/ui/monograph.js`).
+ * storage (`src/storage.js`), thriller Web Audio synthesizer (`src/audio.js`),
+ * watching Canvas 2D apparatus (`src/ui/canvas.js`), all 7 instrument views
+ * (`src/ui/views.js`), the Glass Box (`src/ui/glassbox.js`), and the Act IV
+ * Monograph dossier (`src/ui/monograph.js`).
  */
 
 import { createAudioEngine } from './audio.js';
@@ -41,6 +41,12 @@ const DOM = {
   cycleIndicator: document.getElementById('cycle-indicator'),
   audioToggle: document.getElementById('audio-toggle'),
   glassboxToggle: document.getElementById('glassbox-toggle'),
+  tugBar: document.getElementById('tug-bar'),
+  tugPlayerScore: document.getElementById('tug-player-score'),
+  tugFillPlayer: document.getElementById('tug-fill-player'),
+  tugFillSystem: document.getElementById('tug-fill-system'),
+  tugSystemScore: document.getElementById('tug-system-score'),
+  whisper: document.getElementById('observer-whisper'),
   main: document.getElementById('app-main'),
   drawer: document.getElementById('glassbox-drawer'),
   toastRegion: document.getElementById('toast-region'),
@@ -54,15 +60,52 @@ let hasMeaningfulSavedState = Boolean(
   savedInitial &&
     typeof savedInitial === 'object' &&
     (savedInitial.history?.length > 0 ||
+      savedInitial.turnIndex > 0 ||
+      savedInitial.cycle > 1 ||
       savedInitial.act === 'monograph' ||
-      savedInitial.currentEncounter)
+      (savedInitial.act !== 'prologue' && Boolean(savedInitial.currentEncounter)))
 );
 
 let session = createSession(hasMeaningfulSavedState ? { savedState: savedInitial } : {});
+
+function hasSavedProgress() {
+  return Boolean(
+    session &&
+      (session.history.length > 0 ||
+        session.turnIndex > 0 ||
+        session.cycle > 1 ||
+        session.act === 'monograph' ||
+        (session.act !== 'prologue' && Boolean(session.currentEncounter)))
+  );
+}
 let showingPrologue = true;
 let visitedGlassBoxThisTurn = false;
+let freshRevealPending = false;
 let currentViewDestroy = null;
 let renderToken = 0;
+
+// Fourth-wall observer state (strictly local browser signals)
+let whisperTimer = null;
+let whisperHideTimer = null;
+let lastWhisperAt = 0;
+let idleTimerA = null;
+let idleTimerB = null;
+let hiddenAt = null;
+let resizeTimer = null;
+let lastReversalWhisper = 0;
+let openerWhispered = false;
+let resizeWhispered = false;
+let copyWhispered = false;
+let lastPlayerScore = session.playerScore;
+let lastSystemScore = session.systemScore;
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
 
 function showToast(message, variant = 'info') {
   if (!DOM.toastRegion) return;
@@ -73,10 +116,124 @@ function showToast(message, variant = 'info') {
 
   window.setTimeout(() => {
     el.classList.add('is-leaving');
+    window.setTimeout(() => el.remove(), 260);
+  }, 2900);
+}
+
+function clearIdleTimers() {
+  if (idleTimerA !== null) {
+    window.clearTimeout(idleTimerA);
+    idleTimerA = null;
+  }
+  if (idleTimerB !== null) {
+    window.clearTimeout(idleTimerB);
+    idleTimerB = null;
+  }
+}
+
+function clearWhisper() {
+  if (whisperTimer !== null) {
+    window.clearInterval(whisperTimer);
+    whisperTimer = null;
+  }
+  if (whisperHideTimer !== null) {
+    window.clearTimeout(whisperHideTimer);
+    whisperHideTimer = null;
+  }
+  if (DOM.whisper) {
+    DOM.whisper.classList.remove('is-visible');
+    DOM.whisper.textContent = '';
+  }
+}
+
+function whisper(message, { force = false, durationMs = 4600 } = {}) {
+  if (!DOM.whisper || !message) return;
+  const now = Date.now();
+  if (!force && now - lastWhisperAt < 2600) return;
+  lastWhisperAt = now;
+
+  if (whisperTimer !== null) {
+    window.clearInterval(whisperTimer);
+    whisperTimer = null;
+  }
+  if (whisperHideTimer !== null) {
+    window.clearTimeout(whisperHideTimer);
+    whisperHideTimer = null;
+  }
+
+  const text = String(message);
+  DOM.whisper.classList.add('is-visible');
+  audio.playWhisperTick?.();
+
+  if (prefersReducedMotion()) {
+    DOM.whisper.textContent = text;
+  } else {
+    DOM.whisper.textContent = '';
+    let i = 0;
+    whisperTimer = window.setInterval(() => {
+      i += 2;
+      DOM.whisper.textContent = text.slice(0, i);
+      if (i >= text.length) {
+        window.clearInterval(whisperTimer);
+        whisperTimer = null;
+      }
+    }, 24);
+  }
+
+  whisperHideTimer = window.setTimeout(() => {
+    DOM.whisper.classList.remove('is-visible');
     window.setTimeout(() => {
-      el.remove();
-    }, 260);
-  }, 3000);
+      if (!DOM.whisper.classList.contains('is-visible')) {
+        DOM.whisper.textContent = '';
+      }
+    }, 360);
+  }, durationMs);
+}
+
+function armIdleWhispers() {
+  clearIdleTimers();
+  if (showingPrologue || session.act === 'monograph' || session.lastReveal) return;
+  idleTimerA = window.setTimeout(() => {
+    if (!showingPrologue && !session.lastReveal && !glassBox.isOpen() && !document.hidden) {
+      whisper('Still weighing it? Most people already clicked.');
+    }
+  }, 6500);
+  idleTimerB = window.setTimeout(() => {
+    if (!showingPrologue && !session.lastReveal && !glassBox.isOpen() && !document.hidden) {
+      whisper('The silence counts too.');
+      ambientCanvas.triggerPulse(0.45);
+    }
+  }, 13500);
+}
+
+function updateTugBar(visible, flashSide = null) {
+  if (!DOM.tugBar) return;
+  DOM.tugBar.hidden = !visible;
+  if (!visible) return;
+
+  const p = Math.max(0, Number(session.playerScore) || 0);
+  const s = Math.max(0, Number(session.systemScore) || 0);
+  const total = p + s;
+  const pPct = total === 0 ? 50 : Math.max(10, Math.min(90, (p / total) * 100));
+  const sPct = 100 - pPct;
+
+  if (DOM.tugPlayerScore) DOM.tugPlayerScore.textContent = String(p);
+  if (DOM.tugSystemScore) DOM.tugSystemScore.textContent = String(s);
+  if (DOM.tugFillPlayer) DOM.tugFillPlayer.style.width = `${pPct.toFixed(1)}%`;
+  if (DOM.tugFillSystem) DOM.tugFillSystem.style.width = `${sPct.toFixed(1)}%`;
+
+  const side =
+    flashSide || (p > lastPlayerScore ? 'player' : s > lastSystemScore ? 'system' : null);
+  lastPlayerScore = p;
+  lastSystemScore = s;
+
+  if (side) {
+    const cls = side === 'player' ? 'is-flash-player' : 'is-flash-system';
+    DOM.tugBar.classList.remove('is-flash-player', 'is-flash-system');
+    void DOM.tugBar.offsetWidth;
+    DOM.tugBar.classList.add(cls);
+    window.setTimeout(() => DOM.tugBar?.classList.remove(cls), 560);
+  }
 }
 
 function persist() {
@@ -85,12 +242,26 @@ function persist() {
     updatedAt: new Date().toISOString(),
   };
   const res = saveState(payload);
-  hasMeaningfulSavedState =
-    session.history.length > 0 || session.act === 'monograph' || Boolean(session.currentEncounter);
+  hasMeaningfulSavedState = hasSavedProgress();
   if (!res.ok) {
     showToast('Local persistence failed; holding state in memory.', 'error');
   }
   return res;
+}
+
+function formatActLabel(act) {
+  switch (act) {
+    case 'observation':
+      return 'ACT I · READ';
+    case 'hypothesis':
+      return 'ACT II · TEST';
+    case 'confrontation':
+      return 'ACT III · DUEL';
+    case 'monograph':
+      return 'ACT IV · DOSSIER';
+    default:
+      return 'PROLOGUE';
+  }
 }
 
 function syncAtmosphere(overrideAct = null) {
@@ -115,40 +286,56 @@ function syncAtmosphere(overrideAct = null) {
     if (act === 'prologue') {
       DOM.cycleIndicator.textContent = 'Prologue';
     } else if (act === 'monograph') {
-      DOM.cycleIndicator.textContent = `Cycle ${session.cycle} · Monograph`;
+      DOM.cycleIndicator.textContent = `Cycle ${session.cycle} · ${formatActLabel(act)}`;
     } else {
-      const actLabel = act.replace(/^./, (c) => c.toUpperCase());
       const turn = Math.min(session.totalTurns, session.turnIndex + 1);
-      DOM.cycleIndicator.textContent = `Cycle ${session.cycle} · ${actLabel} (${turn}/${session.totalTurns})`;
+      const prefix = session.cycle > 1 ? `C${session.cycle} · ` : '';
+      DOM.cycleIndicator.textContent = `${prefix}${formatActLabel(act)} (${turn}/${session.totalTurns})`;
     }
   }
+
+  updateTugBar(act !== 'prologue');
 }
 
 function destroyActiveView() {
+  clearIdleTimers();
+  ambientCanvas.clearFocusTarget();
   if (typeof currentViewDestroy === 'function') {
     try {
       currentViewDestroy();
     } catch {
-      // Ignore teardown errors across rapid view transitions.
+      // Ignore teardown errors across rapid transitions.
     }
     currentViewDestroy = null;
   }
 }
 
 function getSavedSummary() {
-  if (!hasMeaningfulSavedState) return null;
+  if (!hasSavedProgress()) return null;
   if (session.act === 'monograph') {
-    return `Cycle ${session.cycle} Monograph Ready`;
+    return `Cycle ${session.cycle} Dossier Ready`;
   }
   const done = session.history.length;
   const turn = Math.min(session.totalTurns, session.turnIndex + 1);
-  return `Cycle ${session.cycle} · Turn ${turn} of ${session.totalTurns} (${done} recorded)`;
+  return `Cycle ${session.cycle} · Round ${turn} of ${session.totalTurns} (${done} played)`;
 }
 
 function refreshGlassBoxIfOpen() {
   if (glassBox.isOpen()) {
     glassBox.update(getGlassBoxSnapshot(session), getStorageInfo());
   }
+}
+
+function syncAudioButtonUi(on) {
+  DOM.audioToggle?.setAttribute('aria-pressed', String(on));
+  DOM.audioToggle?.classList.toggle('is-active', on);
+}
+
+function toggleAudioFromAnywhere() {
+  const on = audio.toggle();
+  syncAudioButtonUi(on);
+  showToast(on ? 'Audio enabled — listen closely.' : 'Audio muted.');
+  return on;
 }
 
 const glassBox = createGlassBox(DOM.drawer, {
@@ -167,11 +354,8 @@ const glassBox = createGlassBox(DOM.drawer, {
       session: serializeSession(session),
     };
     const res = exportJson(exportPayload, `noesis-profile-cycle-${session.cycle}.json`);
-    if (res.ok) {
-      showToast(`Exported ${res.filename}`, 'success');
-    } else {
-      showToast('Download unavailable in this browser environment.', 'error');
-    }
+    if (res.ok) showToast(`Exported ${res.filename}`, 'success');
+    else showToast('Download unavailable in this browser environment.', 'error');
   },
   onErase() {
     handleEraseAll();
@@ -181,19 +365,29 @@ const glassBox = createGlassBox(DOM.drawer, {
 function showPrologueView() {
   renderToken += 1;
   showingPrologue = true;
+  clearWhisper();
   destroyActiveView();
   syncAtmosphere('prologue');
+  const hasSaved = hasSavedProgress();
+  hasMeaningfulSavedState = hasSaved;
   currentViewDestroy = renderPrologue(DOM.main, {
-    hasSaved: hasMeaningfulSavedState,
-    savedSummary: getSavedSummary(),
+    hasSaved,
+    savedSummary: hasSaved ? getSavedSummary() : null,
+    audioEnabled: audio.isEnabled(),
+    onToggleAudio: toggleAudioFromAnywhere,
     async onStart(prologueSignal) {
       try {
-        // Fresh Cycle I start
         resetSession(session);
         clearState();
+        lastPlayerScore = 0;
+        lastSystemScore = 0;
+        openerWhispered = false;
+        resizeWhispered = false;
+        copyWhispered = false;
         notePrologueSignal(session, prologueSignal);
         startCycle(session);
         visitedGlassBoxThisTurn = false;
+        freshRevealPending = false;
         showingPrologue = false;
         persist();
         await showCurrentStage();
@@ -204,13 +398,16 @@ function showPrologueView() {
     async onResume() {
       try {
         showingPrologue = false;
+        freshRevealPending = false;
+        lastPlayerScore = session.playerScore;
+        lastSystemScore = session.systemScore;
         if (session.act === 'prologue') {
           startCycle(session);
           persist();
         }
         await showCurrentStage();
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Unable to resume saved session.', 'error');
+        showToast(err instanceof Error ? err.message : 'Unable to resume saved game.', 'error');
       }
     },
   });
@@ -220,6 +417,7 @@ function showPrologueView() {
 async function showCurrentStage() {
   const token = ++renderToken;
   destroyActiveView();
+  lastReversalWhisper = 0;
 
   if (session.act === 'monograph') {
     syncAtmosphere('monograph');
@@ -230,8 +428,9 @@ async function showCurrentStage() {
         try {
           startNextCycle(session, 'adversarial');
           visitedGlassBoxThisTurn = false;
+          freshRevealPending = false;
           persist();
-          showToast(`Cycle ${session.cycle} (Adversarial) initiated.`, 'success');
+          whisper(`Cycle ${session.cycle} — I remember every move from before.`, { force: true });
           await showCurrentStage();
         } catch (err) {
           showToast(err instanceof Error ? err.message : 'Failed to start Cycle II.', 'error');
@@ -241,8 +440,9 @@ async function showCurrentStage() {
         try {
           startNextCycle(session, 'counterfactual');
           visitedGlassBoxThisTurn = false;
+          freshRevealPending = false;
           persist();
-          showToast(`Cycle ${session.cycle} (Counterfactual) initiated.`, 'success');
+          whisper('Frames inverted. Same mind, different mirrors.', { force: true });
           await showCurrentStage();
         } catch (err) {
           showToast(err instanceof Error ? err.message : 'Failed to start Counterfactual Mode.', 'error');
@@ -254,9 +454,7 @@ async function showCurrentStage() {
         else showToast('Export download unavailable.', 'error');
       },
       onPrint() {
-        if (typeof window.print === 'function') {
-          window.print();
-        }
+        if (typeof window.print === 'function') window.print();
       },
       onErase() {
         handleEraseAll();
@@ -268,8 +466,32 @@ async function showCurrentStage() {
   }
 
   if (session.lastReveal) {
+    const animateReveal = freshRevealPending;
+    freshRevealPending = false;
     syncAtmosphere(session.act);
     currentViewDestroy = renderReveal(DOM.main, session.lastReveal, {
+      skipSuspense: !animateReveal,
+      onEnvelopeOpen() {
+        audio.playEnvelopeOpen?.();
+      },
+      onStampSlam(kind) {
+        if (kind === 'bluff') {
+          ambientCanvas.triggerBluff();
+          audio.playBluff?.();
+          updateTugBar(true, 'system');
+        } else if (kind === 'caught') {
+          ambientCanvas.triggerCaught();
+          audio.playCaught?.();
+          updateTugBar(true, 'system');
+        } else if (kind === 'outsmarted') {
+          ambientCanvas.triggerOutsmart();
+          audio.playOutsmart?.();
+          updateTugBar(true, 'player');
+        } else {
+          ambientCanvas.triggerPulse(0.65);
+          audio.playReveal(true, false);
+        }
+      },
       async onContinue() {
         try {
           advanceEncounter(session);
@@ -277,7 +499,7 @@ async function showCurrentStage() {
           persist();
           await showCurrentStage();
         } catch (err) {
-          showToast(err instanceof Error ? err.message : 'Could not advance instrument.', 'error');
+          showToast(err instanceof Error ? err.message : 'Could not advance round.', 'error');
         }
       },
       onOpenGlassBox() {
@@ -289,16 +511,15 @@ async function showCurrentStage() {
     return;
   }
 
-  // Active encounter: ensure real SHA-256 pre-commitment exists BEFORE rendering
   if (!session.currentEncounter) {
     startCycle(session);
   }
 
   const commitment = await ensureCurrentCommitment(session);
-  if (token !== renderToken) return; // Superseded by another navigation
+  if (token !== renderToken) return;
 
   if (commitment) {
-    audio.playSeal();
+    (audio.playSealStamp || audio.playSeal)();
     persist();
   }
 
@@ -310,6 +531,21 @@ async function showCurrentStage() {
 
   encounter.totalTurns = session.totalTurns;
   syncAtmosphere(session.act);
+
+  // Subtle single opener whisper on Turn 1 using only real local clock
+  if (!openerWhispered && session.cycle === 1 && session.turnIndex === 0) {
+    openerWhispered = true;
+    const hour = new Date().getHours();
+    const opener =
+      hour >= 0 && hour < 5
+        ? 'After midnight — guards slip faster now.'
+        : "Let's see how long you stay unpredictable.";
+    window.setTimeout(() => {
+      if (!showingPrologue && !session.lastReveal && !document.hidden) {
+        whisper(opener, { durationMs: 4200 });
+      }
+    }, 850);
+  }
 
   currentViewDestroy = renderEncounter(
     DOM.main,
@@ -324,8 +560,28 @@ async function showCurrentStage() {
       onBurst() {
         audio.playBurst();
       },
+      onHeartbeat(ratio) {
+        ambientCanvas.triggerPulse(Math.min(1, ratio));
+        audio.playHeartbeat?.(ratio);
+      },
       onSurprise(intensity) {
         ambientCanvas.triggerSurprise(intensity);
+      },
+      onOutsmart() {
+        ambientCanvas.triggerOutsmart();
+        audio.playOutsmart?.();
+      },
+      onHoverReversal(count) {
+        if (count >= 3 && count !== lastReversalWhisper && (count === 3 || count === 6)) {
+          lastReversalWhisper = count;
+          whisper(`Changed your mind ${count} times already.`, { force: true });
+        }
+      },
+      onCardFocus(xNorm, yNorm) {
+        ambientCanvas.setFocusTarget(xNorm, yNorm);
+      },
+      onCardBlur() {
+        ambientCanvas.clearFocusTarget();
       },
       onEntropyRound(symbol) {
         const round = evaluateEntropyRound(session, symbol);
@@ -345,18 +601,18 @@ async function showCurrentStage() {
         const peek = peekAmbiguityVault(session);
         persist();
         refreshGlassBoxIfOpen();
-        showToast(`12-marble glimpse revealed (−${peek.peekCost} credits).`);
+        whisper(`You paid ${peek.peekCost} to look behind the curtain. Noted.`, { force: true });
         return peek;
       },
       async onSubmit(responsePayload, telemetrySample) {
         try {
-          const result = await submitResponse(session, responsePayload, telemetrySample);
+          const submitToken = renderToken;
+          clearIdleTimers();
+          await submitResponse(session, responsePayload, telemetrySample);
+          if (submitToken !== renderToken) return;
+          freshRevealPending = true;
           persist();
           syncAtmosphere(session.act);
-          if (result.reveal.outsmarted || result.reveal.contradiction || result.reveal.bluffed) {
-            ambientCanvas.triggerSurprise(result.reveal.contradiction ? 1.05 : 0.82);
-          }
-          audio.playReveal(result.reveal.matched, result.reveal.outsmarted);
           refreshGlassBoxIfOpen();
           await showCurrentStage();
         } catch (err) {
@@ -369,6 +625,7 @@ async function showCurrentStage() {
     }
   );
 
+  armIdleWhispers();
   refreshGlassBoxIfOpen();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -376,43 +633,83 @@ async function showCurrentStage() {
 function openGlassBoxPanel() {
   visitedGlassBoxThisTurn = true;
   const snapshot = noteGlassBoxOpen(session);
-  persist();
+  if (hasSavedProgress()) {
+    persist();
+  }
   glassBox.open(snapshot, getStorageInfo());
   DOM.glassboxToggle?.setAttribute('aria-expanded', 'true');
   DOM.glassboxToggle?.classList.add('is-active');
+  if (!showingPrologue && session.act !== 'monograph') {
+    whisper('Peeking inside my notebook. Fair move — I noted that.', { force: true });
+  }
 }
 
 function handleEraseAll() {
+  renderToken += 1;
+  clearIdleTimers();
+  clearWhisper();
+  if (resizeTimer !== null) {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = null;
+  }
+  hiddenAt = null;
+  savedInitial = null;
   resetSession(session);
   clearState();
   hasMeaningfulSavedState = false;
   visitedGlassBoxThisTurn = false;
+  freshRevealPending = false;
+  lastPlayerScore = 0;
+  lastSystemScore = 0;
+  openerWhispered = false;
+  resizeWhispered = false;
+  copyWhispered = false;
   glassBox.close();
   showPrologueView();
-  showToast('Local model and history permanently erased.', 'success');
+  showToast('Local mind and history wiped clean.', 'success');
 }
 
 // Header controls
 DOM.brandHome?.addEventListener('click', () => {
-  if (!showingPrologue) {
-    showPrologueView();
-  }
+  if (!showingPrologue) showPrologueView();
 });
 
 DOM.audioToggle?.addEventListener('click', () => {
-  const on = audio.toggle();
-  DOM.audioToggle.setAttribute('aria-pressed', String(on));
-  DOM.audioToggle.classList.toggle('is-active', on);
-  showToast(on ? 'Harmonic audio enabled.' : 'Harmonic audio muted.');
+  toggleAudioFromAnywhere();
 });
 
 DOM.glassboxToggle?.addEventListener('click', () => {
-  if (glassBox.isOpen()) {
-    glassBox.close();
-  } else {
-    openGlassBoxPanel();
+  if (glassBox.isOpen()) glassBox.close();
+  else openGlassBoxPanel();
+});
+
+// Honest real-time fourth-wall listeners (strictly local browser events)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    hiddenAt = Date.now();
+  } else if (hiddenAt !== null) {
+    const awaySec = Math.round((Date.now() - hiddenAt) / 1000);
+    hiddenAt = null;
+    if (awaySec >= 2 && !showingPrologue && session.act !== 'monograph') {
+      whisper(`Gone for ${awaySec}s. I didn't touch the envelope.`, { force: true });
+    }
   }
 });
 
-// Boot cleanly on the Prologue (offering Resume if saved progress exists)
+window.addEventListener('resize', () => {
+  if (showingPrologue || session.act === 'monograph' || resizeWhispered) return;
+  if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+  resizeTimer = window.setTimeout(() => {
+    resizeWhispered = true;
+    whisper("Resizing the room won't change what's inside the envelope.");
+  }, 500);
+}, { passive: true });
+
+document.addEventListener('copy', () => {
+  if (showingPrologue || copyWhispered) return;
+  copyWhispered = true;
+  whisper('Inspecting the phrasing? Smart.');
+});
+
+// Boot cleanly on the Prologue
 showPrologueView();
