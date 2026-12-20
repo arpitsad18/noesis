@@ -1,0 +1,320 @@
+/**
+ * Optional procedural Web Audio API harmonic synthesizer for NOESIS.
+ * Muted by default until the user explicitly toggles sound on.
+ * Graceful no-op whenever AudioContext is unavailable or blocked.
+ */
+
+function clamp01(value, fallback = 0.5) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(1, n));
+}
+
+function getAudioContextConstructor() {
+  if (typeof globalThis === 'undefined') return null;
+  return globalThis.AudioContext || globalThis.webkitAudioContext || null;
+}
+
+/**
+ * Create a lightweight procedural harmonic audio engine.
+ */
+export function createAudioEngine() {
+  let ctx = null;
+  let masterGain = null;
+  let bedGain = null;
+  let bedFilter = null;
+  let oscRoot = null;
+  let oscHarmonic = null;
+  let oscAir = null;
+  let noiseBuffer = null;
+
+  let enabled = false;
+  let mood = { tension: 0.18, trust: 0.5, entropy: 0.5 };
+
+  function ensureContext() {
+    if (ctx) return ctx;
+    const AudioCtx = getAudioContextConstructor();
+    if (!AudioCtx) return null;
+
+    try {
+      ctx = new AudioCtx();
+      masterGain = ctx.createGain();
+      masterGain.gain.value = 0;
+      masterGain.connect(ctx.destination);
+
+      // Subtle archival harmonic bed (very quiet bowed-glass drone)
+      bedFilter = ctx.createBiquadFilter();
+      bedFilter.type = 'lowpass';
+      bedFilter.frequency.value = 420;
+      bedFilter.Q.value = 0.85;
+
+      bedGain = ctx.createGain();
+      bedGain.gain.value = 0;
+      bedFilter.connect(bedGain);
+      bedGain.connect(masterGain);
+
+      oscRoot = ctx.createOscillator();
+      oscRoot.type = 'sine';
+      oscRoot.frequency.value = 146.83; // D3
+
+      oscHarmonic = ctx.createOscillator();
+      oscHarmonic.type = 'triangle';
+      oscHarmonic.frequency.value = 220.0; // A3 (open fifth)
+
+      const harmGain = ctx.createGain();
+      harmGain.gain.value = 0.24;
+
+      oscAir = ctx.createOscillator();
+      oscAir.type = 'sine';
+      oscAir.frequency.value = 293.66; // D4
+
+      const airGain = ctx.createGain();
+      airGain.gain.value = 0.12;
+
+      oscRoot.connect(bedFilter);
+      oscHarmonic.connect(harmGain);
+      harmGain.connect(bedFilter);
+      oscAir.connect(airGain);
+      airGain.connect(bedFilter);
+
+      oscRoot.start();
+      oscHarmonic.start();
+      oscAir.start();
+
+      // Reusable 0.25s white noise buffer for tactile nib ticks & ink snap
+      const length = Math.max(1, Math.floor(ctx.sampleRate * 0.25));
+      noiseBuffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < length; i += 1) {
+        data[i] = Math.random() * 2 - 1;
+      }
+
+      applyMood(0.05);
+      return ctx;
+    } catch {
+      ctx = null;
+      return null;
+    }
+  }
+
+  function applyMood(rampSec = 0.65) {
+    if (!ctx || !bedFilter || !oscHarmonic || !oscAir || !bedGain) return;
+    try {
+      const now = ctx.currentTime;
+      const { tension, trust, entropy } = mood;
+
+      // Consonant fifth when trust is high; subtle suspended tension interval when tense.
+      const harmonicRatio = 1.5 - tension * 0.16 + (trust - 0.5) * 0.03;
+      const baseHz = 146.83; // D3
+      const harmonicHz = baseHz * harmonicRatio;
+      const airHz = baseHz * (2 + entropy * 0.045 - tension * 0.015);
+      const cutoffHz = 280 + entropy * 260 + tension * 200;
+      const targetBed = enabled ? 0.028 + tension * 0.012 : 0;
+
+      oscHarmonic.frequency.cancelScheduledValues(now);
+      oscHarmonic.frequency.setTargetAtTime(harmonicHz, now, rampSec);
+
+      oscAir.frequency.cancelScheduledValues(now);
+      oscAir.frequency.setTargetAtTime(airHz, now, rampSec);
+
+      bedFilter.frequency.cancelScheduledValues(now);
+      bedFilter.frequency.setTargetAtTime(cutoffHz, now, rampSec);
+
+      bedGain.gain.cancelScheduledValues(now);
+      bedGain.gain.setTargetAtTime(targetBed, now, enabled ? 0.45 : 0.18);
+    } catch {
+      // Ignore scheduling failures during context suspension.
+    }
+  }
+
+  function playTone({
+    freq,
+    endFreq = null,
+    type = 'sine',
+    gain = 0.04,
+    attack = 0.012,
+    duration = 0.24,
+    delay = 0,
+  }) {
+    if (!enabled) return;
+    const ac = ensureContext();
+    if (!ac || !masterGain) return;
+
+    try {
+      const start = ac.currentTime + delay;
+      const osc = ac.createOscillator();
+      const env = ac.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, start);
+      if (endFreq && endFreq !== freq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + duration);
+      }
+
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.linearRampToValueAtTime(gain, start + attack);
+      env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+      osc.connect(env);
+      env.connect(masterGain);
+
+      osc.start(start);
+      osc.stop(start + duration + 0.03);
+    } catch {
+      // Graceful no-op.
+    }
+  }
+
+  function playNoise({ filterType = 'bandpass', freq = 1800, q = 1.6, gain = 0.03, duration = 0.045, delay = 0 }) {
+    if (!enabled) return;
+    const ac = ensureContext();
+    if (!ac || !masterGain || !noiseBuffer) return;
+
+    try {
+      const start = ac.currentTime + delay;
+      const src = ac.createBufferSource();
+      src.buffer = noiseBuffer;
+
+      const filter = ac.createBiquadFilter();
+      filter.type = filterType;
+      filter.frequency.setValueAtTime(freq, start);
+      filter.Q.setValueAtTime(q, start);
+
+      const env = ac.createGain();
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.linearRampToValueAtTime(gain, start + 0.004);
+      env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+      src.connect(filter);
+      filter.connect(env);
+      env.connect(masterGain);
+
+      src.start(start);
+      src.stop(start + duration + 0.02);
+    } catch {
+      // Graceful no-op.
+    }
+  }
+
+  function isEnabled() {
+    return enabled;
+  }
+
+  function toggle() {
+    enabled = !enabled;
+    const ac = enabled ? ensureContext() : ctx;
+
+    if (!ac || !masterGain) {
+      return enabled;
+    }
+
+    try {
+      const now = ac.currentTime;
+      if (enabled) {
+        if (ac.state === 'suspended' && typeof ac.resume === 'function') {
+          Promise.resolve(ac.resume()).catch(() => {});
+        }
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.setTargetAtTime(0.9, now, 0.08);
+        applyMood(0.25);
+        playTone({ freq: 293.66, type: 'sine', gain: 0.028, attack: 0.015, duration: 0.42 });
+      } else {
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.setTargetAtTime(0, now, 0.06);
+        applyMood(0.15);
+      }
+    } catch {
+      // Ignore audio transition failures.
+    }
+
+    return enabled;
+  }
+
+  function setMood(next = {}) {
+    mood = {
+      tension: clamp01(next.tension, mood.tension),
+      trust: clamp01(next.trust, mood.trust),
+      entropy: clamp01(next.entropy, mood.entropy),
+    };
+    applyMood(0.65);
+  }
+
+  function playTick() {
+    if (!enabled) return;
+    playNoise({ filterType: 'bandpass', freq: 2100 + mood.entropy * 500, q: 2.2, gain: 0.022, duration: 0.022 });
+    playTone({ freq: 620, endFreq: 420, type: 'sine', gain: 0.012, attack: 0.002, duration: 0.028 });
+  }
+
+  function playSeal() {
+    if (!enabled) return;
+    // Tactile wax/brass thud + quiet crystalline notary ping
+    playTone({ freq: 112, endFreq: 68, type: 'triangle', gain: 0.065, attack: 0.006, duration: 0.22 });
+    playNoise({ filterType: 'lowpass', freq: 620, q: 0.9, gain: 0.028, duration: 0.055 });
+    playTone({ freq: 587.33, type: 'sine', gain: 0.022, attack: 0.01, duration: 0.55, delay: 0.045 });
+  }
+
+  function playReveal(matched, outsmarted) {
+    if (!enabled) return;
+    if (outsmarted) {
+      // Human surprise: bright open upward interval (D4 -> A4 -> E5)
+      playTone({ freq: 293.66, type: 'sine', gain: 0.032, duration: 0.34, delay: 0 });
+      playTone({ freq: 440.0, type: 'sine', gain: 0.03, duration: 0.42, delay: 0.085 });
+      playTone({ freq: 659.25, type: 'triangle', gain: 0.018, duration: 0.65, delay: 0.17 });
+      return;
+    }
+
+    if (matched) {
+      // System convergence: calm poised downward fifth (F#4 -> D4 -> A3)
+      playTone({ freq: 369.99, type: 'sine', gain: 0.03, duration: 0.36, delay: 0 });
+      playTone({ freq: 293.66, type: 'sine', gain: 0.026, duration: 0.46, delay: 0.095 });
+      playTone({ freq: 220.0, type: 'triangle', gain: 0.016, duration: 0.6, delay: 0.18 });
+      return;
+    }
+
+    // Neutral resolution dyad
+    playTone({ freq: 293.66, type: 'sine', gain: 0.024, duration: 0.32, delay: 0 });
+    playTone({ freq: 392.0, type: 'sine', gain: 0.02, duration: 0.48, delay: 0.07 });
+  }
+
+  function playPulse(ratio = 0.5) {
+    if (!enabled) return;
+    const r = clamp01(ratio, 0.5);
+    const freq = 220 * Math.pow(2, r * 1.15);
+    playTone({ freq, endFreq: freq * 1.03, type: 'sine', gain: 0.022 + r * 0.015, attack: 0.008, duration: 0.11 });
+    playNoise({ filterType: 'bandpass', freq: 900 + r * 1400, q: 1.8, gain: 0.008 + r * 0.008, duration: 0.024 });
+  }
+
+  function playBurst() {
+    if (!enabled) return;
+    // Dignified ink-snap transient + damped drop
+    playNoise({ filterType: 'bandpass', freq: 1400, q: 0.9, gain: 0.06, duration: 0.12 });
+    playTone({ freq: 155, endFreq: 48, type: 'triangle', gain: 0.07, attack: 0.004, duration: 0.28 });
+  }
+
+  function playChime() {
+    if (!enabled) return;
+    // Archival monograph harmonic chord (D major add9)
+    const chord = [293.66, 369.99, 440.0, 659.25];
+    chord.forEach((freq, idx) => {
+      playTone({
+        freq,
+        type: idx === 0 ? 'triangle' : 'sine',
+        gain: idx === 0 ? 0.022 : 0.026 / (idx * 0.4 + 0.8),
+        attack: 0.025,
+        duration: 1.45 - idx * 0.12,
+        delay: idx * 0.09,
+      });
+    });
+  }
+
+  return {
+    isEnabled,
+    toggle,
+    setMood,
+    playTick,
+    playSeal,
+    playReveal,
+    playPulse,
+    playBurst,
+    playChime,
+  };
+}

@@ -1,0 +1,37 @@
+{
+  "name": "noesis",
+  "version": "0.1.0",
+  "description": "A zero-dependency, client-side interactive behavioral-science and game-theory instrument that builds a verifiable, inspectable, and erasable Bayesian model of how you decide.",
+  "type": "module",
+  "private": false,
+  "license": "MIT",
+  "author": "arpitsad18",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/arpitsad18/noesis.git"
+  },
+  "homepage": "https://github.com/arpitsad18/noesis#readme",
+  "bugs": {
+    "url": "https://github.com/arpitsad18/noesis/issues"
+  },
+  "keywords": [
+    "behavioral-science",
+    "game-theory",
+    "bayesian",
+    "markov",
+    "prospect-theory",
+    "shannon-entropy",
+    "commitment-scheme",
+    "privacy-first",
+    "zero-dependency",
+    "interactive-essay"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "python3 -m http.server 4173",
+    "test": "node --test tests/*.test.js",
+    "check": "node --test tests/*.test.js"
+  }
+}
