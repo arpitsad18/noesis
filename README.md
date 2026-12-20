@@ -2,6 +2,8 @@
 
 **An interactive behavioral-science and game-theory instrument that builds a verifiable, inspectable, and erasable model of how you decide — entirely inside your browser.**
 
+**Live demo:** [https://noesis-one-delta.vercel.app/](https://noesis-one-delta.vercel.app/)
+
 Instead of asking a questionnaire how you *think* you behave, NOESIS puts you inside seven tactile micro-experiments grounded in classic decision theory. It commits to predictions using real SHA-256 hashes before you act, tracks how your choices shift when you know you are being watched, adapts its next question to reduce its own uncertainty, and hands you the full mathematical dossier — doubts, misses, and contradictions included.
 
 ---
@@ -71,10 +73,12 @@ This runs `node --test tests/*.test.js` across the headless Bayesian model, SHA-
 
 ## Deploy to Vercel
 
-NOESIS ships with a ready static [vercel.json](./vercel.json) (`framework: null`, `cleanUrls: true`, strict privacy/security headers including `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`, `X-Frame-Options: DENY`, and cache-control rules for HTML vs. CSS/ES modules).
+NOESIS is live at [https://noesis-one-delta.vercel.app/](https://noesis-one-delta.vercel.app/), configured via the static [vercel.json](./vercel.json) (`framework: null`, `cleanUrls: true`, strict privacy/security headers including `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`, `X-Frame-Options: DENY`, and cache-control rules for HTML vs. CSS/ES modules).
 
-1. Import `arpitsad18/noesis` into [Vercel](https://vercel.com/new) — no build command or environment variables required.
-2. Or deploy from the CLI:
+To redeploy or launch your own fork:
+
+1. Import your fork (or `arpitsad18/noesis`) into [Vercel](https://vercel.com/new) — no build command or environment variables required.
+2. Or deploy directly from the CLI:
    ```bash
    npx vercel --prod
    ```
