@@ -242,6 +242,25 @@ export function createGlassBox(drawerEl, callbacks = {}) {
         </div>
 
         <div class="glassbox-body">
+          ${
+            snap?.intakeRead
+              ? `
+                <section class="glassbox-section">
+                  <h3>Intake Case File</h3>
+                  <div class="evidence-item" style="border-bottom:none;">
+                    <div class="evidence-trait">${escapeHtml(snap.intakeRead.caseCode || 'CASE 00')} · ${escapeHtml(snap.intakeRead.deckTitle || 'Room Zero')} · READ ${Math.round(Number(snap.intakeRead.readPct ?? 0))}%</div>
+                    <div style="font-family:var(--font-display);font-size:1.18rem;font-weight:600;color:var(--ink);margin-top:0.2rem;">${escapeHtml(snap.intakeRead.headline || '')}</div>
+                    ${snap.intakeRead.openingBet ? `<div style="margin-top:0.25rem;color:var(--muted);">Opening bet: ${escapeHtml(snap.intakeRead.openingBet)}</div>` : ''}
+                    ${
+                      Array.isArray(snap.intakeRead.stamps) && snap.intakeRead.stamps.length
+                        ? `<div class="cold-read-stamps" style="margin-top:0.55rem;">${snap.intakeRead.stamps.map((s) => `<span class="dossier-stamp">${escapeHtml(s)}</span>`).join('')}</div>`
+                        : ''
+                    }
+                  </div>
+                </section>
+              `
+              : ''
+          }
           <section class="glassbox-section">
             <h3>Calibration &amp; Reactance Delta</h3>
             <p class="chart-caption" style="margin-top:-0.35rem;margin-bottom:0.85rem;">Every prediction is cryptographically sealed before you decide — expand any envelope to audit the math.</p>

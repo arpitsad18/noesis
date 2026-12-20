@@ -20,6 +20,11 @@ import {
   stepTrustGame,
 } from './encounters.js';
 import {
+  buildColdRead,
+  pickInterrogationSet,
+  scoreInterrogationAnswer,
+} from './interrogation.js';
+import {
   createModel,
   deserializeModel,
   getProfileSnapshot,
@@ -142,6 +147,7 @@ export function createSession(options = {}) {
     lastSurprise: clamp01(Number(saved?.lastSurprise) || 0),
     glassBoxNudgeCount: Math.max(0, Math.floor(Number(saved?.glassBoxNudgeCount) || 0)),
     glassBoxCountedThisTurn: Boolean(saved?.glassBoxCountedThisTurn),
+    interrogation: saved?.interrogation ? JSON.parse(JSON.stringify(saved.interrogation)) : null,
     _rng: rng,
     _saltFactory: saltFactory,
   };
@@ -173,6 +179,171 @@ export function startCycle(session) {
     rng: session._rng,
   });
   return getCurrentEncounter(session);
+}
+
+/**
+ * Starts Room Zero — The Interrogation Desk with a replay-proof Case Deck.
+ */
+export function startInterrogation(session, { seenIds = [], lastDeckId = null, count = 6 } = {}) {
+  const { deck, questions, cycledPool } = pickInterrogationSet({
+    seenIds,
+    lastDeckId,
+    rng: session._rng,
+    count,
+  });
+
+  session.act = 'interrogation';
+  session.lastReveal = null;
+  session.monograph = null;
+  session.currentEncounter = null;
+  session.glassBoxCountedThisTurn = false;
+  session.interrogation = {
+    deck,
+    questions,
+    index: 0,
+    answers: [],
+    stamps: [],
+    readPct: 14,
+    activePress: null,
+    coldRead: null,
+    cycledPool,
+    startedAt: Date.now(),
+  };
+
+  return getInterrogationState(session);
+}
+
+/**
+ * Returns a clean serialized view of the current Room Zero interrogation state.
+ */
+export function getInterrogationState(session) {
+  const state = session.interrogation;
+  if (!state) return null;
+  const total = state.questions.length;
+  const done = state.index >= total;
+  const currentQuestion = done ? null : state.questions[state.index];
+
+  return {
+    deck: JSON.parse(JSON.stringify(state.deck)),
+    questions: JSON.parse(JSON.stringify(state.questions)),
+    currentQuestion: currentQuestion ? JSON.parse(JSON.stringify(currentQuestion)) : null,
+    index: state.index,
+    total,
+    answers: JSON.parse(JSON.stringify(state.answers)),
+    stamps: [...state.stamps],
+    readPct: state.readPct,
+    activePress: state.activePress ? JSON.parse(JSON.stringify(state.activePress)) : null,
+    coldRead: state.coldRead ? JSON.parse(JSON.stringify(state.coldRead)) : null,
+    cycledPool: Boolean(state.cycledPool),
+    done,
+    startedAt: state.startedAt,
+  };
+}
+
+/**
+ * Submits an answer at the Interrogation Desk, returning a dramatic pressProbe
+ * interrupt before scoring when triggered and unresolved.
+ */
+export function submitInterrogationAnswer(session, optionId, meta = {}) {
+  const st = session.interrogation;
+  if (!st || st.index >= st.questions.length) {
+    throw new Error('No active interrogation question.');
+  }
+
+  const question = st.questions[st.index];
+  if (
+    !meta.resolvedPress &&
+    !meta.timedOut &&
+    question.pressProbe &&
+    Array.isArray(question.pressProbe.triggerOptionIds) &&
+    question.pressProbe.triggerOptionIds.includes(optionId)
+  ) {
+    st.activePress = {
+      questionId: question.id,
+      pendingOptionId: optionId,
+      press: question.pressProbe,
+    };
+    return {
+      needsPress: true,
+      press: JSON.parse(JSON.stringify(question.pressProbe)),
+      pendingOptionId: optionId,
+      state: getInterrogationState(session),
+    };
+  }
+
+  const wasPressed = Boolean(meta.resolvedPress || meta.pressed || st.activePress);
+  st.activePress = null;
+
+  const result = scoreInterrogationAnswer(session.model, session.telemetry, question, optionId, {
+    ...meta,
+    pressed: wasPressed,
+  });
+
+  st.answers.push({
+    questionId: question.id,
+    optionId: result.optionId,
+    stamp: result.stamp,
+    reaction: result.reaction,
+    tempoTag: result.tempoTag,
+    latencyMs: meta.latencyMs ?? null,
+    timedOut: result.timedOut,
+    pressed: wasPressed,
+    revised: result.revised,
+  });
+  st.stamps.push(result.stamp);
+  st.readPct = result.readPct;
+  st.index += 1;
+
+  const done = st.index >= st.questions.length;
+  let coldRead = null;
+  if (done) {
+    coldRead = buildColdRead(session.model, st.answers, st.deck, session.telemetry);
+    st.coldRead = coldRead;
+    st.readPct = coldRead.readPct;
+  }
+
+  session.lastSurprise = result.revised ? 0.68 : result.timedOut ? 0.72 : 0.28;
+
+  return {
+    needsPress: false,
+    result,
+    done,
+    coldRead: coldRead ? JSON.parse(JSON.stringify(coldRead)) : null,
+    state: getInterrogationState(session),
+  };
+}
+
+/**
+ * Finalizes Room Zero keeping accumulated Bayesian priors and telemetry,
+ * transitions cleanly into Cycle I Turn 1, and attaches the Cold Read opening callback.
+ */
+export function completeInterrogation(session) {
+  const st = session.interrogation;
+  if (st && !st.coldRead && st.answers.length > 0) {
+    st.coldRead = buildColdRead(session.model, st.answers, st.deck, session.telemetry);
+  }
+  const coldRead = st?.coldRead ? JSON.parse(JSON.stringify(st.coldRead)) : null;
+  const openingCallback = coldRead
+    ? `${coldRead.caseCode} ("${coldRead.headline}") is still on the table. ${coldRead.openingBet}`
+    : null;
+
+  startCycle(session);
+  if (session.currentEncounter && openingCallback) {
+    session.currentEncounter.openingCallback = openingCallback;
+  }
+  return {
+    encounter: getCurrentEncounter(session),
+    coldRead,
+    openingCallback,
+  };
+}
+
+/**
+ * Bypasses Room Zero and starts Cycle I immediately from a blank prior.
+ */
+export function skipInterrogation(session) {
+  session.interrogation = null;
+  return startCycle(session);
 }
 
 /**
@@ -602,6 +773,9 @@ export function getGlassBoxSnapshot(session) {
     completedCyclesCount: session.completedCycles.length,
     modelRevision: session.model.revision,
     markovObserved: session.ensemble.totalObserved,
+    intakeRead: session.interrogation?.coldRead
+      ? JSON.parse(JSON.stringify(session.interrogation.coldRead))
+      : null,
   };
 }
 
@@ -614,15 +788,23 @@ export function getVisualSignals(session) {
   const lastEntropy = [...session.history].reverse().find((h) => h.type === 'entropy_duel');
   const entropyBits = lastEntropy?.evaluation?.extra?.entropyBits ?? 0.52;
 
+  const interrogation = session.interrogation;
+  const interrogationTotal = interrogation?.questions?.length ?? 6;
+  const interrogationIndex = interrogation?.index ?? 0;
+  const readPct = interrogation?.readPct ?? Math.round(profile.meanConfidence * 100);
+
   const progress =
     session.act === 'prologue'
       ? 0
-      : session.act === 'monograph'
-        ? 1
-        : clamp01(session.turnIndex / Math.max(1, session.totalTurns));
+      : session.act === 'interrogation'
+        ? clamp01(interrogationIndex / Math.max(1, interrogationTotal))
+        : session.act === 'monograph'
+          ? 1
+          : clamp01(session.turnIndex / Math.max(1, session.totalTurns));
 
   const actTensionBase = {
     prologue: 0.14,
+    interrogation: 0.36 + progress * 0.28,
     observation: 0.28,
     hypothesis: 0.5,
     confrontation: 0.72,
@@ -640,7 +822,9 @@ export function getVisualSignals(session) {
   const surprise = clamp01(session.lastSurprise);
 
   let tone = 'neutral';
-  if (session.lastReveal?.outsmarted || session.lastReveal?.bluffed || (summary.hasReactanceSignal && summary.reactanceDelta >= 0.2)) {
+  if (session.act === 'interrogation') {
+    tone = interrogation?.activePress ? 'defiant' : 'tense';
+  } else if (session.lastReveal?.outsmarted || session.lastReveal?.bluffed || (summary.hasReactanceSignal && summary.reactanceDelta >= 0.2)) {
     tone = 'defiant';
   } else if (session.lastReveal?.matched && session.lastReveal?.predictionConfidence >= 0.6) {
     tone = 'aligned';
@@ -659,6 +843,9 @@ export function getVisualSignals(session) {
     progress: Number(progress.toFixed(4)),
     cycle: session.cycle,
     cycleMode: session.cycleMode,
+    readPct,
+    interrogationIndex,
+    interrogationTotal,
   };
 }
 
@@ -692,6 +879,7 @@ export function serializeSession(session) {
     lastSurprise: session.lastSurprise,
     glassBoxNudgeCount: session.glassBoxNudgeCount,
     glassBoxCountedThisTurn: session.glassBoxCountedThisTurn,
+    interrogation: session.interrogation ? JSON.parse(JSON.stringify(session.interrogation)) : null,
   };
 }
 
@@ -722,6 +910,7 @@ export function resetSession(session) {
   session.lastSurprise = 0;
   session.glassBoxNudgeCount = 0;
   session.glassBoxCountedThisTurn = false;
+  session.interrogation = null;
   captureCurvePoint(session, 'prior');
   return session;
 }

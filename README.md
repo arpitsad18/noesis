@@ -8,6 +8,18 @@ Instead of asking a questionnaire how you *think* you behave, NOESIS puts you in
 
 ---
 
+## Room Zero — The Interrogation Desk
+
+Before Cycle I begins, you can optionally sit across the table in **Room Zero** — a skippable, atmospheric opening interview designed to seed real Bayesian priors instead of starting from a blank slate:
+
+- **5 Case Decks, 32 Unique Questions:** `midnight_witness`, `architect_bargain`, `the_alibi`, `velvet_mirror`, and `last_train` (6 questions per deck plus 2 wildcards). Each 6-question run draws unseen items and rotates decks, delivering **30/30 unique questions with zero repeats** across 5 consecutive replays.
+- **Timed Instinct Beats:** Every deck includes `7–9s` pressure-bar questions (`REFLEX` / `STEADY` / `GUARDED` / `FROZEN` tempo tags) where timing out counts as silence.
+- **Press-Probe Lie-Detector Interrupts:** Key answers trigger a dramatic follow-up challenge letting you **Stand by it** or **Revise answer**, updating consistency, reflection, and reactance priors accordingly.
+- **Cold Read Dossier:** Closes with a synthesized headline, 3 trait-anchored profile lines, rubber stamps, and an `openingBet` prediction that carries directly into Cycle I Turn 1 and is audited again inside the Act IV Monograph.
+- **Separate Erasable Replay Memory:** Seen question IDs and deck rotation persist locally under `noesis.intake.v1` (independent from active session state `noesis.state.v1`) and are wiped cleanly when you choose **Erase Local Mind**.
+
+---
+
 ## The Seven Instruments
 
 | Instrument | Paradigm | What It Probes |
@@ -42,7 +54,7 @@ NOESIS has no backend, no database, no accounts, no cookies, no analytics, and n
 - **100% Client-Side:** Inference, hashing, telemetry normalization, audio synthesis, and Monograph generation execute locally in your browser.
 - **Zero Network Tracking:** Only Google Fonts (`Cormorant Garamond`, `IBM Plex Sans`, `IBM Plex Mono`) are loaded externally by `index.html`; zero third-party scripts or trackers exist.
 - **Inspectable Glass Box:** Open the Glass Box drawer at any point to examine all 12 posterior intervals, calibration bins, contradictions, evidence logs, and storage footprint.
-- **Portable & Erasable:** Export your profile or Act IV Monograph as JSON, print the Monograph dossier directly via `@media print`, or erase all local state (`localStorage` key `noesis.state.v1`) with two-step inline confirmation.
+- **Portable & Erasable:** Export your profile or Act IV Monograph as JSON, print the Monograph dossier directly via `@media print`, or erase all local state (`noesis.state.v1` and Room Zero replay memory `noesis.intake.v1`) with two-step inline confirmation.
 - **Opt-In Sensory Layer:** Procedural Web Audio starts muted by default, and animations respect `prefers-reduced-motion`.
 
 ---
@@ -94,18 +106,20 @@ noesis/
 │   └── styles.css           # Living Archival Instrument design system + print dossier
 ├── src/
 │   ├── main.js              # App wiring, state loop, adaptive root CSS signals
-│   ├── storage.js           # Local-only persistence (noesis.state.v1) + JSON export
-│   ├── audio.js             # Optional muted-by-default Web Audio harmonic synth
+│   ├── storage.js           # Local persistence (noesis.state.v1 + noesis.intake.v1) + export
+│   ├── audio.js             # Optional muted-by-default Web Audio harmonic + foley synth
 │   ├── engine/              # Pure ES2022 headless core (zero DOM dependencies)
 │   │   ├── crypto.js        # Deterministic canonical SHA-256 commitment & verification
 │   │   ├── model.js         # 12-trait precision-weighted Bayesian belief model
 │   │   ├── predictor.js     # Orders 0–3 Markov ensemble, entropy, Brier/log-loss stats
 │   │   ├── telemetry.js     # Rolling median + MAD latency & hesitation tracker
+│   │   ├── interrogation.js # Room Zero 5-deck, 32-question interview & Cold Read scorer
 │   │   ├── encounters.js    # Procedural generators for all 7 instrument archetypes
 │   │   ├── director.js      # Active-learning scheduler & Monograph synthesizer
 │   │   └── session.js       # Cycle orchestration, reveal proofs, Glass Box snapshot
 │   └── ui/
-│       ├── canvas.js        # DPR-scaled Lissajous ink-compass living geometry
+│       ├── canvas.js        # DPR-scaled Lissajous compass & Interrogator gaze canvas
+│       ├── interrogation.js # Room Zero desk UI, countdown bar, press interrupt, Cold Read
 │       ├── views.js         # Prologue, 7 interactive instruments, reveal transitions
 │       ├── glassbox.js      # Accessible local model inspector drawer
 │       └── monograph.js     # Act IV dossier, receipts, SVG posterior chart, print view
@@ -113,6 +127,7 @@ noesis/
 │   ├── model.test.js
 │   ├── predictor.test.js
 │   ├── telemetry.test.js
+│   ├── interrogation.test.js
 │   └── session.test.js
 ├── docs/
 │   ├── ARCHITECTURE.md      # Technical architecture, math, Mermaid diagrams

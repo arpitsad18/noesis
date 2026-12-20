@@ -3134,6 +3134,765 @@ html[data-tone="aligned"] #tension-vignette {
   }
 }
 
+/* ============================================================================
+   Room Zero — The Interrogation Desk (data-act="interrogation")
+   Warm charcoal-sepia chiaroscuro room framing an illuminated banker's-lamp
+   alabaster dossier pool. Zero purple, zero neon.
+   ============================================================================ */
+
+html[data-act="interrogation"] {
+  background-color: #211d18;
+  --paper: #f5f0e6;
+  --paper-surface: #ece4d4;
+  --paper-elevated: #f8f4ec;
+  --paper-inset: #e4dac8;
+  --header-rule-tint: rgba(232, 225, 212, 0.16);
+}
+
+html[data-act="interrogation"] body {
+  background-color: #211d18;
+}
+
+/* Warm overhead banker's-lamp light pool centered on the desk */
+html[data-act="interrogation"] body::after {
+  background:
+    radial-gradient(
+      ellipse 72% 46% at 50% 6%,
+      rgba(244, 232, 206, 0.14) 0%,
+      rgba(232, 214, 180, 0.06) 44%,
+      transparent 78%
+    ),
+    radial-gradient(
+      ellipse 68% 60% at 50% 48%,
+      rgba(245, 240, 230, 0.16) 0%,
+      rgba(35, 31, 26, 0.56) 62%,
+      rgba(20, 17, 14, 0.9) 100%
+    );
+}
+
+html[data-act="interrogation"] #tension-vignette {
+  opacity: calc(0.32 + var(--tension) * 0.54);
+  background:
+    radial-gradient(
+      ellipse 68% 64% at 50% 46%,
+      transparent 34%,
+      rgba(20, 17, 14, calc(0.34 + var(--tension) * 0.22)) 82%,
+      rgba(16, 13, 10, calc(0.56 + var(--tension) * 0.22)) 100%
+    ),
+    radial-gradient(
+      ellipse 90% 82% at 50% 50%,
+      transparent 56%,
+      rgba(200, 75, 49, calc(0.02 + var(--tension) * 0.1)) 100%
+    );
+}
+
+/* Dimmed header chrome blending smoothly into the interrogation room */
+html[data-act="interrogation"] #app-header {
+  background: rgba(29, 25, 21, 0.86);
+  border-bottom-color: rgba(232, 225, 212, 0.16);
+  color: #e8e1d4;
+}
+
+html[data-act="interrogation"] .brand-home,
+html[data-act="interrogation"] .brand-wordmark {
+  color: #f0e9dc;
+}
+
+html[data-act="interrogation"] .brand-edition {
+  color: #b8af9f;
+  border-left-color: rgba(232, 225, 212, 0.24);
+}
+
+html[data-act="interrogation"] #cycle-indicator,
+html[data-act="interrogation"] .cycle-indicator {
+  color: #d6cebe;
+}
+
+html[data-act="interrogation"] .header-btn {
+  background: rgba(245, 240, 230, 0.08);
+  border-color: rgba(232, 225, 212, 0.26);
+  color: #efe9dd;
+}
+
+html[data-act="interrogation"] .header-btn:hover {
+  background: rgba(245, 240, 230, 0.18);
+  border-color: #f0e9dc;
+  color: #faf6ef;
+}
+
+html[data-act="interrogation"] .header-btn[aria-pressed="true"],
+html[data-act="interrogation"] .header-btn[aria-expanded="true"],
+html[data-act="interrogation"] .header-btn.is-active {
+  background: #f5f0e6;
+  border-color: #f5f0e6;
+  color: #171614;
+}
+
+html[data-act="interrogation"] :focus-visible {
+  outline-color: #f0e9dc;
+}
+
+html[data-act="interrogation"] #app-main :focus-visible,
+html[data-act="interrogation"] #glassbox-drawer :focus-visible {
+  outline-color: var(--ink);
+}
+
+/* Keep Glass Box crisp alabaster over the dark room */
+html[data-act="interrogation"] .glassbox-backdrop {
+  background: rgba(14, 12, 9, 0.56);
+}
+
+html[data-act="interrogation"] #observer-whisper,
+html[data-act="interrogation"] .observer-whisper {
+  background: rgba(245, 240, 230, 0.97);
+  color: #171614;
+  border-left-color: var(--vermilion);
+  box-shadow: 0 6px 20px rgba(10, 8, 6, 0.34);
+}
+
+/* Main Interrogation Desk Stage */
+.interrogation-stage {
+  position: relative;
+  width: 100%;
+  max-width: 48rem;
+  margin: clamp(0.4rem, 2.5vh, 1.5rem) auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+  animation: deskFadeUp 460ms var(--ease-archival) both;
+}
+
+/* Analog Case / Tape Recorder Top Bar */
+.desk-case-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1.25rem;
+  padding: 0.65rem 1rem;
+  background: rgba(29, 25, 21, 0.9);
+  border: 1px solid rgba(232, 225, 212, 0.18);
+  border-radius: var(--radius-xs);
+  color: #e8e1d4;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-case-left,
+.desk-case-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.9rem;
+  min-width: 0;
+}
+
+.desk-case-code {
+  color: #f5f0e6;
+  font-weight: 500;
+}
+
+.desk-case-title {
+  color: #c2b8a8;
+  font-weight: 400;
+}
+
+.rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  color: #f0d7d0;
+  font-size: 0.64rem;
+  letter-spacing: 0.15em;
+}
+
+.rec-dot {
+  display: inline-block;
+  width: 0.44rem;
+  height: 0.44rem;
+  border-radius: 50%;
+  background: var(--vermilion);
+  animation: recPulse 1.45s ease-in-out infinite;
+}
+
+.read-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  color: #e8e1d4;
+  font-size: 0.66rem;
+}
+
+.read-meter-wrap,
+.read-meter-track {
+  position: relative;
+  width: 4.5rem;
+  height: 4px;
+  background: rgba(232, 225, 212, 0.22);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.read-meter-fill {
+  display: block;
+  height: 100%;
+  background: var(--vermilion);
+  transition: width 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Illuminated Spoken Interrogator Prompt Card */
+.interrogator-strip {
+  position: relative;
+  padding: clamp(1.35rem, 3.2vw, 2.05rem) clamp(1.25rem, 3.2vw, 2.1rem);
+  background: radial-gradient(
+    ellipse 95% 115% at 50% 0%,
+    #faf6ee 0%,
+    #f3ede1 62%,
+    #eae1d0 100%
+  );
+  border: 1px solid #cfc5b4;
+  border-top: 2px solid var(--ink);
+  border-radius: var(--radius-xs);
+  box-shadow: 0 18px 46px rgba(10, 8, 6, 0.32), 0 2px 6px rgba(10, 8, 6, 0.16);
+  color: var(--ink);
+}
+
+.interrogator-strip::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 252, 244, 0.88), transparent);
+  pointer-events: none;
+}
+
+.interrogator-label {
+  margin: 0 0 0.72rem;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--vermilion-ink);
+}
+
+.interrogator-prompt {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(1.55rem, 3.5vw, 2.28rem);
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.interrogator-sub {
+  margin: 0.75rem 0 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(1rem, 1.9vw, 1.15rem);
+  line-height: 1.48;
+  color: var(--muted);
+}
+
+.interrogator-caret {
+  display: inline-block;
+  width: 0.42rem;
+  height: 0.86em;
+  margin-left: 0.25rem;
+  background: var(--vermilion);
+  vertical-align: -0.09em;
+  animation: caretBlink 0.9s steps(1) infinite;
+}
+
+/* Timed Instinct Pressure Wire */
+.pressure-bar-wrap {
+  width: 100%;
+  height: 4px;
+  margin-top: 1.25rem;
+  background: rgba(23, 22, 20, 0.14);
+  overflow: hidden;
+  border-radius: 1px;
+}
+
+.pressure-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--vermilion);
+  transform-origin: left center;
+  transition: width 90ms linear, background-color 200ms var(--ease-crisp);
+}
+
+.pressure-bar-fill.is-urgent {
+  background: #a02914;
+  animation: urgentPulse 0.42s ease-in-out infinite;
+}
+
+.pressure-readout {
+  margin-top: 0.42rem;
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--vermilion-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Staggered Dossier Option Plates */
+.interrogation-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.95rem;
+}
+
+.int-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  text-align: left;
+  min-height: 9.2rem;
+  padding: 1.2rem 1.2rem 1.1rem;
+  background: #f5f0e6;
+  border: 1px solid #c9bfae;
+  border-left: 3px solid #9d9281;
+  border-radius: var(--radius-xs);
+  box-shadow: 0 10px 26px rgba(10, 8, 6, 0.24);
+  color: var(--ink);
+  overflow: hidden;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(0);
+  transform-style: preserve-3d;
+  animation: plateRise 420ms var(--ease-archival) both;
+  transition:
+    border-color var(--dur-fast) var(--ease-crisp),
+    background-color var(--dur-fast) var(--ease-crisp),
+    transform 160ms var(--ease-archival);
+}
+
+.int-option:nth-child(1) { animation-delay: 40ms; }
+.int-option:nth-child(2) { animation-delay: 105ms; }
+.int-option:nth-child(3) { animation-delay: 170ms; }
+
+.int-option::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--vermilion);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 260ms var(--ease-archival);
+  pointer-events: none;
+}
+
+.int-option:hover:not(:disabled),
+.int-option.is-hovered {
+  background: #fbf8f2;
+  border-color: var(--ink);
+  border-left-color: var(--vermilion);
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-2px);
+}
+
+.int-option:hover:not(:disabled)::before,
+.int-option.is-hovered::before {
+  transform: scaleX(1);
+}
+
+.int-option:active:not(:disabled) {
+  transform: perspective(900px) scale(0.985);
+}
+
+.int-option.is-chosen {
+  background: #ebe2d1;
+  border-color: var(--ink);
+  border-left-color: var(--vermilion);
+}
+
+.int-option.is-locked {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.int-option-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.34rem;
+  margin-bottom: 0.72rem;
+  border: 1px solid #aba08e;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 500;
+  color: var(--muted);
+  background: rgba(255, 252, 246, 0.75);
+}
+
+.int-option:hover:not(:disabled) .int-option-key,
+.int-option.is-chosen .int-option-key {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #f5f0e6;
+}
+
+.int-option-label {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.24rem;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.int-option-sub {
+  display: block;
+  margin-top: 0.46rem;
+  font-size: 0.84rem;
+  line-height: 1.48;
+  color: var(--muted);
+}
+
+/* Punchy Between-Question Retort Banner */
+.interrogator-reaction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.2rem;
+  padding: 1rem 1.25rem;
+  background: #f5f0e6;
+  border: 1px solid #c9bfae;
+  border-left: 3px solid var(--vermilion);
+  border-radius: var(--radius-xs);
+  box-shadow: 0 14px 36px rgba(10, 8, 6, 0.28);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.22rem;
+  line-height: 1.38;
+  cursor: pointer;
+  animation: deskFadeUp 260ms var(--ease-archival) both;
+}
+
+.tempo-tag {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.24rem 0.62rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: #ebe3d3;
+}
+
+.tempo-tag.is-reflex,
+.tempo-tag.is-frozen {
+  border-color: var(--vermilion-ink);
+  color: var(--vermilion-ink);
+  background: rgba(200, 75, 49, 0.1);
+}
+
+.tempo-tag.is-guarded {
+  border-color: var(--verdigris-ink);
+  color: var(--verdigris-ink);
+  background: rgba(42, 111, 104, 0.1);
+}
+
+/* Dramatic Press / Lie-Detector Interruption Panel */
+.press-interrupt-panel {
+  position: relative;
+  padding: 1.45rem 1.55rem 1.4rem;
+  background: #f5f0e6;
+  border: 1px solid var(--vermilion);
+  border-top: 3px double var(--vermilion-ink);
+  border-bottom: 3px double var(--vermilion-ink);
+  border-radius: var(--radius-xs);
+  box-shadow: 0 22px 54px rgba(10, 8, 6, 0.42);
+  color: var(--ink);
+  animation: pressLeanIn 360ms var(--ease-archival) both;
+}
+
+.press-eyebrow {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--vermilion-ink);
+}
+
+.press-line {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(1.38rem, 2.8vw, 1.82rem);
+  line-height: 1.28;
+  color: var(--ink);
+}
+
+.press-actions {
+  margin-top: 1.3rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+/* Accumulating Rubber Stamps Folder Tray */
+.dossier-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.7rem;
+  min-height: 2.3rem;
+  padding: 0.5rem 0.85rem;
+  background: rgba(29, 25, 21, 0.68);
+  border: 1px dashed rgba(232, 225, 212, 0.22);
+  border-radius: var(--radius-xs);
+}
+
+.dossier-tray:empty {
+  display: none;
+}
+
+.dossier-stamp {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.58rem;
+  border: 1.5px solid #c84b31;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(200, 75, 49, 0.45);
+  background: #f5f0e6;
+  color: #9c341f;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  transform: rotate(-2.5deg);
+  animation: stampSlam 420ms cubic-bezier(0.18, 1.35, 0.42, 1) both;
+}
+
+.dossier-stamp:nth-child(even) {
+  transform: rotate(2deg);
+  color: var(--verdigris-ink);
+  border-color: var(--verdigris);
+  box-shadow: inset 0 0 0 1px rgba(42, 111, 104, 0.4);
+}
+
+.dossier-stamp:nth-child(3n) {
+  transform: rotate(-4deg);
+  color: #2c2924;
+  border-color: #2c2924;
+  box-shadow: inset 0 0 0 1px rgba(44, 41, 36, 0.35);
+}
+
+/* Closing Cold Read Manila/Alabaster Dossier */
+.cold-read-dossier {
+  position: relative;
+  width: 100%;
+  max-width: 46rem;
+  margin: 0.5rem auto 0;
+  padding: clamp(1.8rem, 4vw, 2.85rem) clamp(1.35rem, 4vw, 2.75rem);
+  background:
+    linear-gradient(176deg, #f8f4ec 0%, #f1e9da 68%, #e9dfcb 100%);
+  border: 1px solid #bdb29e;
+  border-top: 3px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  border-radius: var(--radius-xs);
+  box-shadow: 0 26px 68px rgba(10, 8, 6, 0.44), 0 4px 12px rgba(10, 8, 6, 0.18);
+  color: var(--ink);
+  animation: dossierSlideIn 560ms var(--ease-archival) both;
+}
+
+.cold-read-dossier::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 0;
+  right: 0;
+  border-top: 1px solid rgba(23, 22, 20, 0.18);
+  pointer-events: none;
+}
+
+.cold-read-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--rule-strong);
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cold-read-case {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.cold-read-readpct {
+  color: var(--vermilion-ink);
+  font-weight: 600;
+}
+
+.cold-read-headline {
+  margin: 1.35rem 0 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(2.15rem, 5vw, 3.25rem);
+  line-height: 1.06;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.cold-read-lines {
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.72rem;
+}
+
+.cold-read-lines li {
+  padding-left: 1rem;
+  border-left: 2px solid var(--rule-strong);
+  font-size: 0.98rem;
+  line-height: 1.62;
+  color: var(--ink-soft);
+}
+
+.cold-read-bet {
+  margin-top: 1.5rem;
+  padding: 1rem 1.2rem;
+  background: rgba(200, 75, 49, 0.07);
+  border: 1px solid rgba(200, 75, 49, 0.25);
+  border-left: 3px solid var(--vermilion);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.18rem;
+  line-height: 1.48;
+  color: var(--ink);
+}
+
+.cold-read-bet strong {
+  display: block;
+  margin-bottom: 0.28rem;
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--vermilion-ink);
+}
+
+.cold-read-stamps {
+  margin-top: 1.3rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.65rem;
+}
+
+.cold-read-actions {
+  margin-top: 1.85rem;
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--rule-strong);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Quiet Skip Control below the desk */
+.interrogation-skip {
+  align-self: center;
+  margin-top: 0.35rem;
+  padding: 0.4rem 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #cfc6b6;
+  text-decoration: underline;
+  text-decoration-color: rgba(207, 198, 182, 0.4);
+  text-underline-offset: 4px;
+  transition: color var(--dur-fast) var(--ease-crisp), text-decoration-color var(--dur-fast) var(--ease-crisp);
+}
+
+.interrogation-skip:hover {
+  color: #f5f0e6;
+  text-decoration-color: #f5f0e6;
+}
+
+/* Room Zero Keyframes */
+@keyframes deskFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes recPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+@keyframes urgentPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.62; }
+}
+
+@keyframes pressLeanIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dossierSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(24px) rotate(-0.6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg);
+  }
+}
+
 /* ----------------------------------------------------------------------------
    Responsive Adaptation
    ---------------------------------------------------------------------------- */
@@ -3317,15 +4076,44 @@ html[data-tone="aligned"] #tension-vignette {
 
   .prologue-actions,
   .monograph-actions,
-  .reveal-actions {
+  .reveal-actions,
+  .press-actions,
+  .cold-read-actions {
     flex-direction: column;
     align-items: stretch;
   }
 
   .prologue-actions > button,
   .monograph-actions > button,
-  .reveal-actions > button {
+  .reveal-actions > button,
+  .press-actions > button,
+  .cold-read-actions > button {
     width: 100%;
+  }
+
+  .interrogation-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.72rem;
+  }
+
+  .int-option {
+    min-height: 6.4rem;
+    padding: 1rem 1.05rem;
+  }
+
+  .desk-case-bar {
+    padding: 0.58rem 0.78rem;
+    font-size: 0.63rem;
+    gap: 0.45rem 0.75rem;
+  }
+
+  .read-meter-wrap,
+  .read-meter-track {
+    width: 3.4rem;
+  }
+
+  .interrogator-strip {
+    padding: 1.2rem 1.05rem;
   }
 
   .glassbox-panel {
@@ -3351,16 +4139,23 @@ html[data-tone="aligned"] #tension-vignette {
   .choice-card,
   .choice-card:hover:not(:disabled),
   .choice-card.is-hovered,
+  .int-option,
+  .int-option:hover:not(:disabled),
+  .int-option.is-hovered,
   .reveal-card-inner,
   .wax-seal,
   .verdict-stamp,
+  .dossier-stamp,
+  .rec-dot,
+  .pressure-bar-fill.is-urgent,
   #tension-vignette,
   .aperture-stage.is-danger .aperture-canvas {
     transform: none !important;
     animation: none !important;
   }
 
-  .verdict-stamp {
+  .verdict-stamp,
+  .dossier-stamp {
     transform: rotate(-2deg) !important;
   }
 }
@@ -3384,7 +4179,9 @@ html[data-tone="aligned"] #tension-vignette {
   }
 
   html,
-  body {
+  body,
+  html[data-act="interrogation"],
+  html[data-act="interrogation"] body {
     background: #ffffff !important;
     color: #000000 !important;
   }
@@ -3401,6 +4198,9 @@ html[data-tone="aligned"] #tension-vignette {
   .envelope-strip,
   .wax-seal,
   .reveal-pulse-ring,
+  .desk-case-bar,
+  .interrogation-skip,
+  .cold-read-actions,
   .skip-link,
   .monograph-actions,
   .reveal-actions {
@@ -3413,11 +4213,13 @@ html[data-tone="aligned"] #tension-vignette {
     padding: 0 !important;
   }
 
-  .monograph {
+  .monograph,
+  .cold-read-dossier {
     max-width: none !important;
     background: #ffffff !important;
     border-top: 2px solid #000000 !important;
     border-bottom: 1px solid #000000 !important;
+    box-shadow: none !important;
     padding: 0.75rem 0 !important;
   }
 

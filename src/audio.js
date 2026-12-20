@@ -387,6 +387,58 @@ export function createAudioEngine() {
     });
   }
 
+  // --- Room Zero: Interrogation Desk Foley ---
+
+  function playDeskLampOn() {
+    if (!enabled) return;
+    // Tactile brass pull-chain click + warm filament hum bloom
+    playNoise({ filterType: 'bandpass', freq: 2650, endFreq: 1600, q: 3.4, gain: 0.042, attack: 0.002, duration: 0.018 });
+    playTone({ freq: 980, endFreq: 420, type: 'triangle', gain: 0.018, attack: 0.001, duration: 0.026 });
+    playNoise({ filterType: 'bandpass', freq: 1850, q: 2.8, gain: 0.022, attack: 0.002, duration: 0.016, delay: 0.04 });
+    playTone({ freq: 110, endFreq: 146.83, type: 'sine', gain: 0.024, attack: 0.09, duration: 0.72, delay: 0.03, filterFreq: 280 });
+  }
+
+  function playTapeClick() {
+    if (!enabled) return;
+    // Crisp analog reel-to-reel mechanical advance click
+    playNoise({ filterType: 'bandpass', freq: 1750, q: 2.6, gain: 0.032, attack: 0.002, duration: 0.02 });
+    playTone({ freq: 310, endFreq: 140, type: 'triangle', gain: 0.024, attack: 0.002, duration: 0.032, filterFreq: 680 });
+    playNoise({ filterType: 'bandpass', freq: 2450, q: 3.2, gain: 0.018, attack: 0.002, duration: 0.014, delay: 0.028 });
+  }
+
+  function playInterrogatorLine() {
+    if (!enabled) return;
+    // Muted fountain-nib scratch / desk keystroke whisper
+    playNoise({ filterType: 'bandpass', freq: 1320 + Math.random() * 280, q: 3.2, gain: 0.012, attack: 0.003, duration: 0.022 });
+    playTone({ freq: 290, endFreq: 185, type: 'sine', gain: 0.008, attack: 0.002, duration: 0.024 });
+  }
+
+  function playPressAlert() {
+    if (!enabled) return;
+    // Taut double-heartbeat + chair-lean low sting when the Interrogator interrupts
+    playTone({ freq: 72, endFreq: 38, type: 'sine', gain: 0.085, attack: 0.008, duration: 0.19, delay: 0, filterFreq: 165 });
+    playTone({ freq: 58, endFreq: 34, type: 'sine', gain: 0.072, attack: 0.008, duration: 0.17, delay: 0.19, filterFreq: 155 });
+    playTone({ freq: 146.83, type: 'sawtooth', gain: 0.018, attack: 0.04, duration: 0.62, delay: 0.05, filterFreq: 320 });
+    playTone({ freq: 207.65, type: 'triangle', gain: 0.015, attack: 0.06, duration: 0.54, delay: 0.12, filterFreq: 420 });
+  }
+
+  function playDossierStamp() {
+    if (!enabled) return;
+    // Heavy archival rubber-stamp thump on thick manila stock
+    playTone({ freq: 102, endFreq: 36, type: 'sine', gain: 0.105, attack: 0.003, duration: 0.24 });
+    playTone({ freq: 148, endFreq: 52, type: 'triangle', gain: 0.052, attack: 0.004, duration: 0.14, filterFreq: 300 });
+    playNoise({ filterType: 'lowpass', freq: 520, endFreq: 190, q: 0.85, gain: 0.052, attack: 0.002, duration: 0.065 });
+  }
+
+  function playTimerTick(urgency = 0.5) {
+    if (!enabled) return;
+    const u = clamp01(urgency, 0.5);
+    const freq = 1350 + u * 1250;
+    const vol = 0.012 + u * 0.016;
+    playNoise({ filterType: 'bandpass', freq, q: 4.0, gain: vol, attack: 0.001, duration: 0.014 });
+    playTone({ freq: 440 + u * 260, endFreq: 260, type: 'sine', gain: vol * 0.55, attack: 0.001, duration: 0.018 });
+  }
+
   return {
     isEnabled,
     toggle,
@@ -404,5 +456,11 @@ export function createAudioEngine() {
     playPulse,
     playBurst,
     playChime,
+    playDeskLampOn,
+    playTapeClick,
+    playInterrogatorLine,
+    playPressAlert,
+    playDossierStamp,
+    playTimerTick,
   };
 }

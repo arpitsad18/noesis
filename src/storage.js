@@ -1,13 +1,19 @@
 /**
  * Local-only persistence wrapper for NOESIS.
- * Never makes network calls. Stores state strictly under `noesis.state.v1`
- * with a safe in-memory fallback when `localStorage` is unavailable or blocked.
+ * Never makes network calls.
+ * - Active session state: `noesis.state.v1`
+ * - Room Zero interrogation replay memory: `noesis.intake.v1`
+ * Both fall back cleanly to in-memory storage when `localStorage` is unavailable or blocked.
  */
 
 const STORAGE_KEY = 'noesis.state.v1';
+const INTAKE_STORAGE_KEY = 'noesis.intake.v1';
 
 let memoryValue = null;
 let fallbackActive = false;
+
+let memoryIntakeValue = null;
+let intakeFallbackActive = false;
 
 function getLocalStorageSafe() {
   try {
@@ -46,6 +52,27 @@ function sanitizeFilename(filename) {
   return cleaned.toLowerCase().endsWith('.json') ? cleaned : `${cleaned}.json`;
 }
 
+function normalizeInterrogationMemory(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const seenSet = new Set();
+  if (Array.isArray(src.seenIds)) {
+    for (const id of src.seenIds) {
+      if (typeof id === 'string' && id.trim()) {
+        seenSet.add(id.trim());
+      }
+    }
+  }
+  const lastDeckId = typeof src.lastDeckId === 'string' && src.lastDeckId.trim() ? src.lastDeckId.trim() : null;
+  const runsRaw = Number(src.runsCompleted);
+  const runsCompleted = Number.isFinite(runsRaw) && runsRaw >= 0 ? Math.floor(runsRaw) : 0;
+
+  return {
+    seenIds: Array.from(seenSet),
+    lastDeckId,
+    runsCompleted,
+  };
+}
+
 /**
  * Load the persisted NOESIS session state, or `null` if absent/unreadable.
  * @returns {object | null}
@@ -55,7 +82,6 @@ export function loadState() {
     const store = !fallbackActive ? getLocalStorageSafe() : null;
     const raw = store ? store.getItem(STORAGE_KEY) : memoryValue;
     if (!raw || typeof raw !== 'string') {
-      // Check memory fallback in case a previous write fell back silently.
       if (store && memoryValue) {
         return JSON.parse(memoryValue);
       }
@@ -117,7 +143,7 @@ export function saveState(state) {
 }
 
 /**
- * Erase all locally persisted NOESIS state.
+ * Erase locally persisted NOESIS session state (`noesis.state.v1`).
  * @returns {{ ok: boolean, backend: 'localStorage' | 'memory' }}
  */
 export function clearState() {
@@ -134,6 +160,96 @@ export function clearState() {
     }
   }
   fallbackActive = true;
+  return { ok: true, backend: 'memory' };
+}
+
+/**
+ * Load Room Zero interrogation replay memory (`noesis.intake.v1`).
+ * @returns {{ seenIds: string[], lastDeckId: string | null, runsCompleted: number }}
+ */
+export function loadInterrogationMemory() {
+  try {
+    const store = !intakeFallbackActive ? getLocalStorageSafe() : null;
+    const raw = store ? store.getItem(INTAKE_STORAGE_KEY) : memoryIntakeValue;
+    if (!raw || typeof raw !== 'string') {
+      if (store && memoryIntakeValue) {
+        return normalizeInterrogationMemory(JSON.parse(memoryIntakeValue));
+      }
+      return normalizeInterrogationMemory(null);
+    }
+    return normalizeInterrogationMemory(JSON.parse(raw));
+  } catch {
+    try {
+      return normalizeInterrogationMemory(memoryIntakeValue ? JSON.parse(memoryIntakeValue) : null);
+    } catch {
+      return normalizeInterrogationMemory(null);
+    }
+  }
+}
+
+/**
+ * Persist Room Zero interrogation replay memory under `noesis.intake.v1`.
+ * @param {{ seenIds?: string[], lastDeckId?: string | null, runsCompleted?: number }} mem
+ * @returns {{ ok: boolean, backend: 'localStorage' | 'memory', bytes: number, error?: string }}
+ */
+export function saveInterrogationMemory(mem) {
+  const normalized = normalizeInterrogationMemory(mem);
+  let serialized;
+  try {
+    serialized = JSON.stringify(normalized);
+  } catch (err) {
+    return {
+      ok: false,
+      backend: intakeFallbackActive ? 'memory' : 'localStorage',
+      bytes: 0,
+      error: err instanceof Error ? err.message : 'Unable to serialize interrogation memory.',
+    };
+  }
+
+  const bytes = byteLength(serialized);
+  const store = getLocalStorageSafe();
+
+  if (store) {
+    try {
+      store.setItem(INTAKE_STORAGE_KEY, serialized);
+      memoryIntakeValue = serialized;
+      intakeFallbackActive = false;
+      return { ok: true, backend: 'localStorage', bytes };
+    } catch (err) {
+      memoryIntakeValue = serialized;
+      intakeFallbackActive = true;
+      return {
+        ok: true,
+        backend: 'memory',
+        bytes,
+        error: err instanceof Error ? err.message : 'localStorage write failed; using memory.',
+      };
+    }
+  }
+
+  memoryIntakeValue = serialized;
+  intakeFallbackActive = true;
+  return { ok: true, backend: 'memory', bytes };
+}
+
+/**
+ * Erase Room Zero interrogation replay memory (`noesis.intake.v1`).
+ * @returns {{ ok: boolean, backend: 'localStorage' | 'memory' }}
+ */
+export function clearInterrogationMemory() {
+  memoryIntakeValue = null;
+  const store = getLocalStorageSafe();
+  if (store) {
+    try {
+      store.removeItem(INTAKE_STORAGE_KEY);
+      intakeFallbackActive = false;
+      return { ok: true, backend: 'localStorage' };
+    } catch {
+      intakeFallbackActive = true;
+      return { ok: true, backend: 'memory' };
+    }
+  }
+  intakeFallbackActive = true;
   return { ok: true, backend: 'memory' };
 }
 
@@ -191,6 +307,7 @@ export function exportJson(data, filename = 'noesis-export.json') {
  * Inspect local storage backend status and current footprint.
  * @returns {{
  *   key: string,
+ *   intakeKey: string,
  *   backend: 'localStorage' | 'memory',
  *   available: boolean,
  *   hasData: boolean,
@@ -233,6 +350,7 @@ export function getStorageInfo() {
 
   return {
     key: STORAGE_KEY,
+    intakeKey: INTAKE_STORAGE_KEY,
     backend: usingMemory ? 'memory' : 'localStorage',
     available: Boolean(store),
     hasData: Boolean(raw),

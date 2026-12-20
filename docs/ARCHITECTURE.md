@@ -11,6 +11,7 @@ Every module inside `src/engine/` uses plain ES2022 and Web standard APIs (`glob
 ```mermaid
 flowchart TD
   UI["Browser Shell (src/main.js, src/ui/*)"] -->|"responsePayload + telemetrySample"| Session["Session Orchestrator (src/engine/session.js)"]
+  Session --> Interrogation["Room Zero Engine (src/engine/interrogation.js)"]
   Session --> Director["Active-Learning Director (src/engine/director.js)"]
   Director --> Encounters["Encounter Generators (src/engine/encounters.js)"]
   Session --> Crypto["SHA-256 Commitment (src/engine/crypto.js)"]
@@ -18,19 +19,19 @@ flowchart TD
   Session --> Telemetry["MAD Telemetry Tracker (src/engine/telemetry.js)"]
   Session --> Model["Bayesian Trait Model (src/engine/model.js)"]
   Session -->|"Glass Box & Visual Signals"| UI
-  UI -->|"Local Persistence (noesis.state.v1)"| Storage["Local Storage (src/storage.js)"]
+  UI -->|"noesis.state.v1 + noesis.intake.v1"| Storage["Local Storage (src/storage.js)"]
   UI -->|"Optional Procedural Synth"| Audio["Web Audio Engine (src/audio.js)"]
-  UI -->|"Living Geometry"| Canvas["Ambient Canvas (src/ui/canvas.js)"]
+  UI -->|"Living Geometry & Interrogator Gaze"| Canvas["Ambient Canvas (src/ui/canvas.js)"]
 ```
 
 ### Module Boundaries
 
 | Layer | Files | Responsibility |
 | --- | --- | --- |
-| **Headless Engine** | `src/engine/crypto.js`, `model.js`, `predictor.js`, `telemetry.js`, `encounters.js`, `director.js`, `session.js` | Cryptographic commitments, Bayesian belief state, sequence & choice forecasting, self-normalized telemetry, 7 instrument generators, active-learning scheduling, Monograph synthesis |
-| **Persistence & Audio** | `src/storage.js`, `src/audio.js` | `localStorage` persistence under `noesis.state.v1` with in-memory fallback and JSON export; opt-in muted-by-default Web Audio harmonic synthesizer |
-| **Presentation** | `index.html`, `css/styles.css`, `src/main.js`, `src/ui/canvas.js`, `src/ui/views.js`, `src/ui/glassbox.js`, `src/ui/monograph.js` | Archival cotton-paper design system, DPR-scaled ambient Lissajous compass canvas, tactile instrument views, Glass Box inspector drawer, Act IV Monograph dossier |
-| **Verification** | `tests/model.test.js`, `tests/predictor.test.js`, `tests/telemetry.test.js`, `tests/session.test.js` | Node 22 built-in `node:test` + `node:assert/strict` unit and multi-persona headless simulation suites |
+| **Headless Engine** | `src/engine/crypto.js`, `model.js`, `predictor.js`, `telemetry.js`, `interrogation.js`, `encounters.js`, `director.js`, `session.js` | Cryptographic commitments, Bayesian belief state, sequence & choice forecasting, self-normalized telemetry, Room Zero 5-deck opening interview, 7 instrument generators, active-learning scheduling, Monograph synthesis |
+| **Persistence & Audio** | `src/storage.js`, `src/audio.js` | `localStorage` persistence under `noesis.state.v1` and replay memory `noesis.intake.v1` (with in-memory fallback and JSON export); opt-in muted-by-default Web Audio harmonic + interrogation foley synthesizer |
+| **Presentation** | `index.html`, `css/styles.css`, `src/main.js`, `src/ui/canvas.js`, `src/ui/interrogation.js`, `src/ui/views.js`, `src/ui/glassbox.js`, `src/ui/monograph.js` | Archival cotton-paper design system + Room Zero chiaroscuro desk theme, DPR-scaled ambient Lissajous / Interrogator gaze canvas, interactive interview desk, tactile instrument views, Glass Box inspector drawer, Act IV Monograph dossier |
+| **Verification** | `tests/model.test.js`, `tests/predictor.test.js`, `tests/telemetry.test.js`, `tests/interrogation.test.js`, `tests/session.test.js` | Node 22 built-in `node:test` + `node:assert/strict` unit, replay-uniqueness, and multi-persona headless simulation suites |
 
 ---
 
@@ -150,26 +151,35 @@ The module also tracks `recordFramingObservation()` to detect preference reversa
 6. `temporal_impulse`: 4-ring expanding aperture timing task (inspired by BART) measuring stop ratio and post-burst chasing/tilt.
 7. `meta_intervention`: Fourth-wall breaches (`ghost_replay`, `inverted_ui`, `self_audit`, `free_will_challenge`) grounded in real captured hover paths and observed reactance.
 
-### Active-Learning Director & Act Progression (`src/engine/director.js`)
-Every cycle lasts `CYCLE_LENGTH = 12` turns mapped across 5 narrative acts:
+### Room Zero — The Interrogation Desk (`src/engine/interrogation.js`)
+An optional, skippable opening interview executed before Cycle I so the model starts with informed Bayesian priors rather than flat `0.5` beliefs:
 
-`prologue` → `observation` (turns 0–3) → `hypothesis` (turns 4–7) → `confrontation` (turns 8–11) → `monograph`
+- **Decks & Pool:** `INTERROGATION_DECKS` defines 5 Case Decks (`midnight_witness`, `architect_bargain`, `the_alibi`, `velvet_mirror`, `last_train`), backed by `INTERROGATION_QUESTIONS` (**32 unique questions**: 6 per deck + 2 wildcards `wc-1`/`wc-2`), each with 3 trait-weighted options.
+- **Zero-Repeat Replay Selection:** `pickInterrogationSet({ seenIds, lastDeckId, rng, count = 6 })` rotates away from `lastDeckId`, prioritizes unseen IDs (yielding **30/30 unique items across 5 consecutive replays**), guarantees at least 1 `timed: true` question (`timeLimitSec: 7–9`) and 1 `pressProbe` lie-detector interrupt, and shuffles option order deterministically via `rng`.
+- **Scoring & Interrupts:** `scoreInterrogationAnswer(model, telemetry, question, optionId, meta)` applies precision-weighted Bayesian updates plus tempo (`< 2400ms` reflex vs `> 6500ms` guarded), timeout, hover oscillation (`>= 2`), and press-probe hold/revise adjustments, emitting `{ stamp, reaction, tempoTag, readPct, traitsUpdated, timedOut, revised }`.
+- **Cold Read:** `buildColdRead(model, answers, deck, telemetry)` synthesizes `{ deckId, deckTitle, caseCode, answersCount, readPct, headline, profileLines, predictedWeakness, openingBet, stamps, tempoLabel, revisions, timedOuts }` and surfaces an `intakeRead` summary inside both the Glass Box snapshot and the Act IV Monograph (with a `comparisonNote` auditing Turn 1 play against `openingBet`).
+
+### Active-Learning Director & Act Progression (`src/engine/director.js`)
+Every cycle lasts `CYCLE_LENGTH = 12` turns mapped across the narrative arc:
+
+`prologue` → `interrogation` *(optional, skippable)* → `observation` (turns 0–3) → `hypothesis` (turns 4–7) → `confrontation` (turns 8–11) → `monograph`
 
 - **Cycle I** follows a guaranteed blueprint ensuring all 7 archetypes appear, all 3 visibility modes (`sealed`, `announced`, `bluff`) are tested, and a linked Prospect Theory **Mirror Pair** runs at turn 0 (gain frame) and turn 4 (loss frame) — spaced 4 turns apart (within the 3–5 turn target).
 - **Cycle II+ (`adversarial` / `counterfactual`)** dynamically selects archetypes to maximize expected information gain (summing trait `variance` for each archetype's mapped traits), preventing back-to-back repeats while ensuring missing archetypes are covered and extreme traits are stress-tested in adversarial mode.
-- At cycle end, `buildMonograph(session)` synthesizes the bespoke dossier: `archetype`, `subtitle`, `summary`, `verdict`, `metrics`, concrete `receipts`, `traitCurve`, `traits`, `contradictions`, `calibrationBins`, `counterfactualNote`, and `cycleAdvice`.
+- At cycle end, `buildMonograph(session)` synthesizes the bespoke dossier: `archetype`, `subtitle`, `summary`, `verdict`, `metrics`, concrete `receipts`, `traitCurve`, `traits`, `contradictions`, `calibrationBins`, `counterfactualNote`, `cycleAdvice`, and (when completed) `intakeRead`.
 
 ### Session Orchestrator (`src/engine/session.js`)
-`createSession(options?)` accepts deterministic dependency injection (`rng`, `seed`, `saltFactory`, `cycleMode`, `savedState`) so automated tests reproduce exact runs. Interactive multi-step instruments (`entropy_duel`, `trust_game`, `ambiguity_vault`) expose dedicated live helpers (`evaluateEntropyRound`, `evaluateTrustRound`, `peekAmbiguityVault`), and `submitResponse()` cleanly finalizes them without double-counting.
+`createSession(options?)` accepts deterministic dependency injection (`rng`, `seed`, `saltFactory`, `cycleMode`, `savedState`) so automated tests reproduce exact runs. Room Zero exposes `startInterrogation`, `getInterrogationState`, `submitInterrogationAnswer` (handling `needsPress` lie-detector interrupts), `completeInterrogation` (retaining learned priors into Cycle I Turn 1), and `skipInterrogation`. Interactive multi-step instruments (`entropy_duel`, `trust_game`, `ambiguity_vault`) expose dedicated live helpers (`evaluateEntropyRound`, `evaluateTrustRound`, `peekAmbiguityVault`), and `submitResponse()` cleanly finalizes them without double-counting.
 
 ---
 
 ## 7. Presentation Layer: *The Living Archival Instrument*
 
-- **Palette & Typography:** Cotton-paper alabaster (`#F4F1EA`), iron-gall ink (`#171614`), graphite muted ink (`#5E5950`), fine archival rules (`#CFC9BC`), vermilion-ochre accent (`#C84B31`), and mineral verdigris accent (`#2A6F68`), paired with `Cormorant Garamond`, `IBM Plex Sans`, and `IBM Plex Mono`.
+- **Palette & Typography:** Cotton-paper alabaster (`#F4F1EA`), iron-gall ink (`#171614`), graphite muted ink (`#5E5950`), fine archival rules (`#CFC9BC`), vermilion-ochre accent (`#C84B31`), and mineral verdigris accent (`#2A6F68`), paired with `Cormorant Garamond`, `IBM Plex Sans`, and `IBM Plex Mono`. During `data-act="interrogation"`, Room Zero shifts to a warm charcoal-sepia chiaroscuro room (`#211D18`) framing an overhead banker's-lamp parchment pool (`#F5F0E6` / `#EAE1D0`).
 - **Adaptive Atmosphere:** `src/main.js` syncs `document.documentElement` attributes (`data-act`, `data-tone`) and CSS custom properties (`--tension`, `--trust`, `--entropy`) from `getVisualSignals(session)` on every state change.
-- **Ambient Geometric Canvas (`src/ui/canvas.js`):** DPR-scaled Canvas 2D ink-compass and Lissajous harmonic phase portrait reacting smoothly to latent tension/trust/entropy, pointer velocity, and surprise impulses (honoring `prefers-reduced-motion`).
-- **Glass Box Drawer (`src/ui/glassbox.js`):** Accessible slide-over inspector (`role="dialog"`, `aria-modal="true"`, Escape to close) displaying the 12 Gaussian trait posteriors with uncertainty bands, calibration curve & Brier score, Reactance Delta, contradiction & evidence log, local storage footprint, JSON export, and two-step inline erasure.
+- **Ambient Geometric Canvas (`src/ui/canvas.js`):** DPR-scaled Canvas 2D ink-compass and Lissajous harmonic phase portrait reacting smoothly to latent tension/trust/entropy, pointer velocity, and surprise impulses — transitioning in `interrogation` mode into an across-the-table geometric Interrogator gaze that tracks hovered options, narrows on timed pressure or press interrupts, and ripples on stamp impact (honoring `prefers-reduced-motion`).
+- **Interrogation Desk UI (`src/ui/interrogation.js`):** Live case bar, accumulating rubber-stamp dossier tray, typewriter-cadence prompt, `requestAnimationFrame` pressure countdown bar, lie-detector press interrupt panel, keyboard shortcuts (`1`/`2`/`3`, `Enter`, `H`/`R`), and the Cold Read closing dossier (`renderColdRead`).
+- **Glass Box Drawer (`src/ui/glassbox.js`):** Accessible slide-over inspector (`role="dialog"`, `aria-modal="true"`, Escape to close) displaying the 12 Gaussian trait posteriors with uncertainty bands, optional Room Zero Intake Case File summary, calibration curve & Brier score, Reactance Delta, contradiction & evidence log, local storage footprint, JSON export, and two-step inline erasure.
 - **Act IV Monograph (`src/ui/monograph.js`):** Editorial dossier with `@media print` folio layout, concrete receipts, trait posterior chart, counterfactual note, Cycle II triggers, and full JSON export.
-- **Local-Only Persistence (`src/storage.js`):** Stores serialized state under `localStorage` key `noesis.state.v1` with automatic in-memory fallback when `localStorage` is unavailable.
-- **Optional Audio (`src/audio.js`):** Procedural Web Audio API harmonic synthesizer, **muted by default**, gracefully no-oping when `AudioContext` is absent.
+- **Local-Only Persistence (`src/storage.js`):** Stores serialized session state under `localStorage` key `noesis.state.v1` and separate Room Zero replay memory (`{ seenIds, lastDeckId, runsCompleted }`) under `noesis.intake.v1` via `loadInterrogationMemory()`, `saveInterrogationMemory()`, and `clearInterrogationMemory()`, with automatic in-memory fallback when `localStorage` is unavailable.
+- **Optional Audio (`src/audio.js`):** Procedural Web Audio API harmonic synthesizer plus 6 Room Zero foley cues (`playDeskLampOn`, `playTapeClick`, `playInterrogatorLine`, `playPressAlert`, `playDossierStamp`, `playTimerTick`), **muted by default**, gracefully no-oping when `AudioContext` is absent.

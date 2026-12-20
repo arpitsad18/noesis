@@ -2,21 +2,24 @@
  * NOESIS — Application Entry & Fourth-Wall Observer Orchestrator
  *
  * Connects the headless cognitive engine (`src/engine/session.js`), local-only
- * storage (`src/storage.js`), thriller Web Audio synthesizer (`src/audio.js`),
- * watching Canvas 2D apparatus (`src/ui/canvas.js`), all 7 instrument views
- * (`src/ui/views.js`), the Glass Box (`src/ui/glassbox.js`), and the Act IV
- * Monograph dossier (`src/ui/monograph.js`).
+ * storage (`src/storage.js` incl. `noesis.intake.v1` replay memory), thriller
+ * Web Audio synthesizer (`src/audio.js`), watching Canvas 2D apparatus
+ * (`src/ui/canvas.js`), Room Zero Interrogation Desk (`src/ui/interrogation.js`),
+ * all 7 instrument views (`src/ui/views.js`), the Glass Box (`src/ui/glassbox.js`),
+ * and the Act IV Monograph dossier (`src/ui/monograph.js`).
  */
 
 import { createAudioEngine } from './audio.js';
 import {
   advanceEncounter,
+  completeInterrogation,
   createSession,
   ensureCurrentCommitment,
   evaluateEntropyRound,
   evaluateTrustRound,
   getCurrentEncounter,
   getGlassBoxSnapshot,
+  getInterrogationState,
   getMonograph,
   getVisualSignals,
   noteGlassBoxOpen,
@@ -24,13 +27,26 @@ import {
   peekAmbiguityVault,
   resetSession,
   serializeSession,
+  skipInterrogation,
   startCycle,
+  startInterrogation,
   startNextCycle,
+  submitInterrogationAnswer,
   submitResponse,
 } from './engine/session.js';
-import { clearState, exportJson, getStorageInfo, loadState, saveState } from './storage.js';
+import {
+  clearInterrogationMemory,
+  clearState,
+  exportJson,
+  getStorageInfo,
+  loadInterrogationMemory,
+  loadState,
+  saveInterrogationMemory,
+  saveState,
+} from './storage.js';
 import { createAmbientCanvas } from './ui/canvas.js';
 import { createGlassBox } from './ui/glassbox.js';
+import { renderColdRead, renderInterrogation } from './ui/interrogation.js';
 import { renderMonograph } from './ui/monograph.js';
 import { renderEncounter, renderPrologue, renderReveal } from './ui/views.js';
 
@@ -63,6 +79,7 @@ let hasMeaningfulSavedState = Boolean(
       savedInitial.turnIndex > 0 ||
       savedInitial.cycle > 1 ||
       savedInitial.act === 'monograph' ||
+      (savedInitial.act === 'interrogation' && Boolean(savedInitial.interrogation)) ||
       (savedInitial.act !== 'prologue' && Boolean(savedInitial.currentEncounter)))
 );
 
@@ -75,9 +92,11 @@ function hasSavedProgress() {
         session.turnIndex > 0 ||
         session.cycle > 1 ||
         session.act === 'monograph' ||
+        (session.act === 'interrogation' && Boolean(session.interrogation)) ||
         (session.act !== 'prologue' && Boolean(session.currentEncounter)))
   );
 }
+
 let showingPrologue = true;
 let visitedGlassBoxThisTurn = false;
 let freshRevealPending = false;
@@ -192,7 +211,7 @@ function whisper(message, { force = false, durationMs = 4600 } = {}) {
 
 function armIdleWhispers() {
   clearIdleTimers();
-  if (showingPrologue || session.act === 'monograph' || session.lastReveal) return;
+  if (showingPrologue || session.act === 'interrogation' || session.act === 'monograph' || session.lastReveal) return;
   idleTimerA = window.setTimeout(() => {
     if (!showingPrologue && !session.lastReveal && !glassBox.isOpen() && !document.hidden) {
       whisper('Still weighing it? Most people already clicked.');
@@ -249,8 +268,21 @@ function persist() {
   return res;
 }
 
+function recordIntakeMemory({ questionId = null, deckId = null, finished = false } = {}) {
+  const mem = loadInterrogationMemory();
+  const seen = new Set(Array.isArray(mem.seenIds) ? mem.seenIds : []);
+  if (questionId) seen.add(questionId);
+  saveInterrogationMemory({
+    seenIds: [...seen],
+    lastDeckId: deckId || mem.lastDeckId || null,
+    runsCompleted: Math.max(0, Number(mem.runsCompleted) || 0) + (finished ? 1 : 0),
+  });
+}
+
 function formatActLabel(act) {
   switch (act) {
+    case 'interrogation':
+      return 'ROOM ZERO';
     case 'observation':
       return 'ACT I · READ';
     case 'hypothesis':
@@ -285,6 +317,15 @@ function syncAtmosphere(overrideAct = null) {
   if (DOM.cycleIndicator) {
     if (act === 'prologue') {
       DOM.cycleIndicator.textContent = 'Prologue';
+    } else if (act === 'interrogation') {
+      const ist = getInterrogationState(session);
+      if (ist?.coldRead) {
+        DOM.cycleIndicator.textContent = 'ROOM ZERO · COLD READ';
+      } else if (ist) {
+        DOM.cycleIndicator.textContent = `ROOM ZERO · Q ${Math.min(ist.total, ist.index + 1)}/${ist.total}`;
+      } else {
+        DOM.cycleIndicator.textContent = 'ROOM ZERO';
+      }
     } else if (act === 'monograph') {
       DOM.cycleIndicator.textContent = `Cycle ${session.cycle} · ${formatActLabel(act)}`;
     } else {
@@ -294,7 +335,7 @@ function syncAtmosphere(overrideAct = null) {
     }
   }
 
-  updateTugBar(act !== 'prologue');
+  updateTugBar(act !== 'prologue' && act !== 'interrogation');
 }
 
 function destroyActiveView() {
@@ -312,6 +353,11 @@ function destroyActiveView() {
 
 function getSavedSummary() {
   if (!hasSavedProgress()) return null;
+  if (session.act === 'interrogation') {
+    const ist = getInterrogationState(session);
+    if (ist?.coldRead) return 'Room Zero Cold Read Ready';
+    return ist ? `Room Zero · Q ${Math.min(ist.total, ist.index + 1)} of ${ist.total}` : 'Room Zero in progress';
+  }
   if (session.act === 'monograph') {
     return `Cycle ${session.cycle} Dossier Ready`;
   }
@@ -362,6 +408,33 @@ const glassBox = createGlassBox(DOM.drawer, {
   },
 });
 
+function beginFreshInterrogation(prologueSignal = null) {
+  const mem = loadInterrogationMemory();
+  resetSession(session);
+  clearState();
+  lastPlayerScore = 0;
+  lastSystemScore = 0;
+  openerWhispered = false;
+  resizeWhispered = false;
+  copyWhispered = false;
+  visitedGlassBoxThisTurn = false;
+  freshRevealPending = false;
+  showingPrologue = false;
+
+  if (prologueSignal) {
+    notePrologueSignal(session, prologueSignal);
+  }
+  const intState = startInterrogation(session, {
+    seenIds: mem.seenIds,
+    lastDeckId: mem.lastDeckId,
+    count: 6,
+  });
+  recordIntakeMemory({ deckId: intState?.deck?.id || null });
+  audio.playDeskLampOn?.();
+  persist();
+  showCurrentStage();
+}
+
 function showPrologueView() {
   renderToken += 1;
   showingPrologue = true;
@@ -375,7 +448,14 @@ function showPrologueView() {
     savedSummary: hasSaved ? getSavedSummary() : null,
     audioEnabled: audio.isEnabled(),
     onToggleAudio: toggleAudioFromAnywhere,
-    async onStart(prologueSignal) {
+    onStart(prologueSignal) {
+      try {
+        beginFreshInterrogation(prologueSignal);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Unable to open Room Zero.', 'error');
+      }
+    },
+    async onSkipToDuel(prologueSignal) {
       try {
         resetSession(session);
         clearState();
@@ -385,14 +465,14 @@ function showPrologueView() {
         resizeWhispered = false;
         copyWhispered = false;
         notePrologueSignal(session, prologueSignal);
-        startCycle(session);
+        skipInterrogation(session);
         visitedGlassBoxThisTurn = false;
         freshRevealPending = false;
         showingPrologue = false;
         persist();
         await showCurrentStage();
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Unable to start cycle.', 'error');
+        showToast(err instanceof Error ? err.message : 'Unable to start duel.', 'error');
       }
     },
     async onResume() {
@@ -402,8 +482,8 @@ function showPrologueView() {
         lastPlayerScore = session.playerScore;
         lastSystemScore = session.systemScore;
         if (session.act === 'prologue') {
-          startCycle(session);
-          persist();
+          beginFreshInterrogation();
+          return;
         }
         await showCurrentStage();
       } catch (err) {
@@ -414,10 +494,126 @@ function showPrologueView() {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
+function showInterrogationStage() {
+  const ist = getInterrogationState(session);
+  if (!ist) {
+    beginFreshInterrogation();
+    return;
+  }
+
+  syncAtmosphere('interrogation');
+
+  if (ist.coldRead || ist.done) {
+    audio.playDossierStamp?.();
+    ambientCanvas.setInterrogationState({ readPct: ist.coldRead?.readPct ?? ist.readPct, urgency: 0, pressActive: false });
+    ambientCanvas.triggerStamp?.();
+    currentViewDestroy = renderColdRead(DOM.main, ist.coldRead, {
+      async onStartDuel() {
+        try {
+          completeInterrogation(session);
+          visitedGlassBoxThisTurn = false;
+          freshRevealPending = false;
+          openerWhispered = true;
+          persist();
+          await showCurrentStage();
+          window.setTimeout(() => {
+            if (!showingPrologue && session.act !== 'interrogation' && !document.hidden) {
+              whisper("My intake slip is still on the table. Let's see if Round 1 proves me right.", { force: true });
+            }
+          }, 650);
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : 'Unable to begin the duel.', 'error');
+        }
+      },
+      onNewCase() {
+        beginFreshInterrogation();
+      },
+      onOpenGlassBox() {
+        openGlassBoxPanel();
+      },
+    });
+    refreshGlassBoxIfOpen();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    return;
+  }
+
+  currentViewDestroy = renderInterrogation(DOM.main, ist, {
+    onDeskClick() {
+      audio.playTapeClick?.();
+    },
+    onInterrogatorLine() {
+      audio.playInterrogatorLine?.();
+    },
+    onPressAlert() {
+      audio.playPressAlert?.();
+      ambientCanvas.triggerPressAlert?.();
+    },
+    onStamp() {
+      audio.playDossierStamp?.();
+      ambientCanvas.triggerStamp?.();
+    },
+    onUrgencyTick(urgency) {
+      audio.playTimerTick?.(urgency);
+    },
+    onCardFocus(xNorm, yNorm) {
+      ambientCanvas.setFocusTarget(xNorm, yNorm);
+    },
+    onCardBlur() {
+      ambientCanvas.clearFocusTarget();
+    },
+    onHoverReversal() {
+      whisper("Don't overthink that one.", { force: true });
+    },
+    onInterrogationUpdate(meta) {
+      ambientCanvas.setInterrogationState(meta);
+    },
+    onAnswer(optionId, meta) {
+      const activeQ = ist.currentQuestion;
+      const out = submitInterrogationAnswer(session, optionId, meta);
+      if (out.needsPress) {
+        persist();
+        return out;
+      }
+      recordIntakeMemory({
+        questionId: activeQ?.id || null,
+        deckId: ist.deck?.id || null,
+        finished: Boolean(out.done),
+      });
+      persist();
+      refreshGlassBoxIfOpen();
+      return {
+        ...out,
+        advance() {
+          showCurrentStage();
+        },
+      };
+    },
+    async onSkip() {
+      try {
+        skipInterrogation(session);
+        visitedGlassBoxThisTurn = false;
+        freshRevealPending = false;
+        persist();
+        await showCurrentStage();
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Unable to skip Room Zero.', 'error');
+      }
+    },
+  });
+
+  refreshGlassBoxIfOpen();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
 async function showCurrentStage() {
   const token = ++renderToken;
   destroyActiveView();
   lastReversalWhisper = 0;
+
+  if (session.act === 'interrogation') {
+    showInterrogationStage();
+    return;
+  }
 
   if (session.act === 'monograph') {
     syncAtmosphere('monograph');
@@ -532,7 +728,6 @@ async function showCurrentStage() {
   encounter.totalTurns = session.totalTurns;
   syncAtmosphere(session.act);
 
-  // Subtle single opener whisper on Turn 1 using only real local clock
   if (!openerWhispered && session.cycle === 1 && session.turnIndex === 0) {
     openerWhispered = true;
     const hour = new Date().getHours();
@@ -656,6 +851,7 @@ function handleEraseAll() {
   savedInitial = null;
   resetSession(session);
   clearState();
+  clearInterrogationMemory();
   hasMeaningfulSavedState = false;
   visitedGlassBoxThisTurn = false;
   freshRevealPending = false;
@@ -666,7 +862,7 @@ function handleEraseAll() {
   copyWhispered = false;
   glassBox.close();
   showPrologueView();
-  showToast('Local mind and history wiped clean.', 'success');
+  showToast('Local mind, replay memory, and history wiped clean.', 'success');
 }
 
 // Header controls
@@ -691,7 +887,12 @@ document.addEventListener('visibilitychange', () => {
     const awaySec = Math.round((Date.now() - hiddenAt) / 1000);
     hiddenAt = null;
     if (awaySec >= 2 && !showingPrologue && session.act !== 'monograph') {
-      whisper(`Gone for ${awaySec}s. I didn't touch the envelope.`, { force: true });
+      whisper(
+        session.act === 'interrogation'
+          ? `Stepped away for ${awaySec}s. The tape kept rolling.`
+          : `Gone for ${awaySec}s. I didn't touch the envelope.`,
+        { force: true }
+      );
     }
   }
 });
@@ -701,7 +902,11 @@ window.addEventListener('resize', () => {
   if (resizeTimer !== null) window.clearTimeout(resizeTimer);
   resizeTimer = window.setTimeout(() => {
     resizeWhispered = true;
-    whisper("Resizing the room won't change what's inside the envelope.");
+    whisper(
+      session.act === 'interrogation'
+        ? 'Adjusting the chair won’t change the questions.'
+        : "Resizing the room won't change what's inside the envelope."
+    );
   }, 500);
 }, { passive: true });
 

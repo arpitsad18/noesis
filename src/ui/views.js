@@ -383,7 +383,7 @@ function drawVesselCanvas(canvas, { known, peeked, sampleVerdigris = 0, sampleSi
  */
 export function renderPrologue(
   container,
-  { hasSaved = false, savedSummary = null, audioEnabled = false, onStart, onResume, onToggleAudio } = {}
+  { hasSaved = false, savedSummary = null, audioEnabled = false, onStart, onResume, onSkipToDuel, onToggleAudio } = {}
 ) {
   if (!container) return () => {};
 
@@ -407,7 +407,7 @@ export function renderPrologue(
       </div>
       <p class="prologue-subtitle">I’m going to try to predict you. Try to prove I can’t.</p>
       <p class="prologue-lead">
-        Twelve fast rounds across the table. Before every major choice, I seal my guess in wax — mathematically locked inside your browser before you blink. Break the seal and read what I thought.
+        First, six sharp questions across the table in Room Zero so I can sketch your baseline — then twelve wax-sealed rounds where every guess is locked inside your browser before you blink.
       </p>
 
       <div class="prologue-cta-wrap">
@@ -419,6 +419,11 @@ export function renderPrologue(
               : ''
           }
         </div>
+        ${
+          !hasSaved && onSkipToDuel
+            ? `<button type="button" class="btn-quiet" data-action="skip-to-duel">Skip straight to the duel</button>`
+            : ''
+        }
         <button type="button" class="sound-whisper${audioEnabled ? ' is-active' : ''}" data-action="toggle-audio" aria-pressed="${String(audioEnabled)}">
           <span>${audioEnabled ? '♪ Sound: On' : '♪ Sound: Off · Best with sound'}</span>
         </button>
@@ -428,7 +433,7 @@ export function renderPrologue(
       ${
         hasSaved && savedSummary
           ? `<div class="prologue-meta"><span>Saved on this device: ${escapeHtml(savedSummary)}</span></div>`
-          : `<div class="prologue-meta"><span>12 Rounds</span><span>·</span><span>Wax-Sealed Forecasts</span><span>·</span><span>Open Glass Box</span></div>`
+          : `<div class="prologue-meta"><span>5 Case Decks</span><span>·</span><span>Wax-Sealed Forecasts</span><span>·</span><span>Open Glass Box</span></div>`
       }
 
       <p class="privacy-pledge">
@@ -464,6 +469,8 @@ export function renderPrologue(
       onStart?.(signal);
     } else if (btn.dataset.action === 'resume-session') {
       onResume?.();
+    } else if (btn.dataset.action === 'skip-to-duel') {
+      onSkipToDuel?.(signal);
     }
   }
 

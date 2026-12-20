@@ -1,17 +1,17 @@
 /**
- * NOESIS — Living Geometric Subject & Watching Apparatus (Canvas 2D)
+ * NOESIS — Living Geometric Subject & Interrogator Apparatus (Canvas 2D)
  *
- * A DPR-scaled archival ink-compass, subtle watching iris aperture, and
- * Lissajous harmonic phase portrait. Drawn in iron-gall ink with hairline
- * vermilion-ochre and mineral verdigris interference lines, reacting to
- * belief signals, cursor velocity, hovered choice plates, and dramatic
- * game-feel events (`triggerCaught`, `triggerOutsmart`, `triggerBluff`,
- * `triggerPulse`, `triggerSurprise`).
+ * A DPR-scaled archival ink-compass, watching iris aperture, and Lissajous
+ * harmonic phase portrait. During `act === 'interrogation'` (Room Zero), it
+ * shifts into an across-the-table Interrogator presence with a soft overhead
+ * lamp cone, gaze-tracking arch rings, urgency narrowing, and rubber-stamp
+ * ripple feedback. Respects `prefers-reduced-motion` and tab visibility.
  */
 
 const INK = [23, 22, 20];
 const GRAPHITE = [94, 89, 80];
 const RULE = [207, 201, 188];
+const PARCHMENT = [245, 240, 230];
 const VERMILION = [200, 75, 49];
 const VERDIGRIS = [42, 111, 104];
 
@@ -37,6 +37,7 @@ export function createAmbientCanvas(canvas) {
   const noop = {
     setSignals() {},
     setAct() {},
+    setInterrogationState() {},
     setFocusTarget() {},
     clearFocusTarget() {},
     triggerSurprise() {},
@@ -44,6 +45,8 @@ export function createAmbientCanvas(canvas) {
     triggerOutsmart() {},
     triggerBluff() {},
     triggerPulse() {},
+    triggerStamp() {},
+    triggerPressAlert() {},
     resize() {},
     destroy() {},
   };
@@ -72,6 +75,15 @@ export function createAmbientCanvas(canvas) {
 
   const current = { ...target };
 
+  const interrogation = {
+    readPct: 0,
+    smoothRead: 0,
+    urgency: 0,
+    smoothUrgency: 0,
+    pressActive: false,
+    smoothPress: 0,
+  };
+
   const pointer = {
     targetX: 0,
     targetY: 0,
@@ -93,13 +105,14 @@ export function createAmbientCanvas(canvas) {
     alpha: 0,
   };
 
-  // Dramatic transient event states
   let surprisePulse = 0;
   let surprisePhase = 0;
   let caughtPulse = 0;
   let outsmartPulse = 0;
   let bluffPulse = 0;
   let heartbeatPulse = 0;
+  let stampPulse = 0;
+  let pressAlertPulse = 0;
   const shards = [];
 
   let width = 1280;
@@ -119,6 +132,11 @@ export function createAmbientCanvas(canvas) {
         target.anchorX = 0.5;
         target.anchorY = 0.46;
         target.presence = 1.05;
+        break;
+      case 'interrogation':
+        target.anchorX = 0.5;
+        target.anchorY = 0.22;
+        target.presence = 0.92;
         break;
       case 'observation':
         target.anchorX = wide ? 0.78 : 0.5;
@@ -184,6 +202,118 @@ export function createAmbientCanvas(canvas) {
     }
   }
 
+  function drawInterrogatorScene(cx, cy) {
+    const lean = interrogation.smoothRead * 0.2 + interrogation.smoothPress * 0.24;
+    const urgency = interrogation.smoothUrgency;
+    const scale = 1 + lean + heartbeatPulse * 0.04;
+    const baseR = Math.max(76, Math.min(138, Math.min(width, height) * 0.16)) * scale;
+
+    // 1) Overhead banker's-lamp light cone falling onto the center desk
+    ctx.save();
+    const cone = ctx.createLinearGradient(cx, 0, cx, height * 0.92);
+    cone.addColorStop(0, rgba(PARCHMENT, 0.14 + urgency * 0.05));
+    cone.addColorStop(0.55, rgba(PARCHMENT, 0.05));
+    cone.addColorStop(1, rgba(PARCHMENT, 0));
+    ctx.fillStyle = cone;
+    ctx.beginPath();
+    ctx.moveTo(cx - Math.min(width * 0.18, 170), 0);
+    ctx.lineTo(cx + Math.min(width * 0.18, 170), 0);
+    ctx.lineTo(cx + Math.min(width * 0.52, 540), height);
+    ctx.lineTo(cx - Math.min(width * 0.52, 540), height);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle tabletop horizon hairline
+    ctx.strokeStyle = rgba(PARCHMENT, 0.12);
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(0, height * 0.26);
+    ctx.lineTo(width, height * 0.26);
+    ctx.stroke();
+
+    // 2) Twin poised geometric arch / gaze rings tracking cursor/hovered card
+    const gazeX = (focus.active ? (focus.smoothX - 0.5) * 2 : pointer.x) * 22;
+    const gazeY = (focus.active ? (focus.smoothY - 0.4) * 1.6 : pointer.y) * 11;
+    const eyeSpan = baseR * 0.88;
+    const eyeOpen = Math.max(0.24, 0.52 - urgency * 0.24 - interrogation.smoothPress * 0.16);
+
+    // Outer calibrated compass arc (light parchment ink on warm dark backdrop)
+    ctx.strokeStyle = rgba(
+      interrogation.smoothPress > 0.2 || urgency > 0.55 ? VERMILION : PARCHMENT,
+      0.24 + interrogation.smoothRead * 0.14
+    );
+    ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseR * 1.24, Math.PI * 0.14, Math.PI * 0.86);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseR * 1.24, Math.PI * 1.14, Math.PI * 1.86);
+    ctx.stroke();
+
+    // Progress arc reflecting real `readPct`
+    const readSweep = Math.PI * 2 * Math.max(0.05, interrogation.smoothRead);
+    ctx.strokeStyle = rgba(VERMILION, 0.42 + interrogation.smoothPress * 0.25);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseR * 1.08, -Math.PI / 2, -Math.PI / 2 + readSweep);
+    ctx.stroke();
+
+    // Minimalist watching iris arch
+    ctx.strokeStyle = rgba(PARCHMENT, 0.34);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(cx - eyeSpan, cy);
+    ctx.quadraticCurveTo(cx, cy - eyeSpan * eyeOpen, cx + eyeSpan, cy);
+    ctx.quadraticCurveTo(cx, cy + eyeSpan * eyeOpen, cx - eyeSpan, cy);
+    ctx.stroke();
+
+    // Dual inner tracking rings
+    const irisR = Math.max(12, 18 + interrogation.smoothRead * 12 + heartbeatPulse * 4);
+    ctx.strokeStyle = rgba(
+      urgency > 0.5 || interrogation.smoothPress > 0.2 ? VERMILION : PARCHMENT,
+      0.42 + urgency * 0.24
+    );
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(cx + gazeX * 0.72, cy + gazeY * 0.6, irisR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = rgba(
+      interrogation.smoothPress > 0.2 || urgency > 0.48 ? VERMILION : PARCHMENT,
+      0.56
+    );
+    ctx.beginPath();
+    ctx.arc(cx + gazeX * 0.85, cy + gazeY * 0.68, 4.2 + interrogation.smoothRead * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Stamp ripple & press alert waves
+    if (stampPulse > 0.02) {
+      const sr = baseR * (0.45 + (1 - stampPulse) * 1.9);
+      ctx.strokeStyle = rgba(VERMILION, stampPulse * 0.52);
+      ctx.lineWidth = 2.0 * stampPulse;
+      ctx.beginPath();
+      ctx.arc(cx, cy, sr, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (pressAlertPulse > 0.02) {
+      const pr1 = baseR * (0.35 + (1 - pressAlertPulse) * 1.5);
+      const pr2 = baseR * (0.55 + (1 - pressAlertPulse) * 2.15);
+      ctx.strokeStyle = rgba(VERMILION, pressAlertPulse * 0.65);
+      ctx.lineWidth = 1.8 * pressAlertPulse;
+      ctx.beginPath();
+      ctx.arc(cx, cy, pr1, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(PARCHMENT, pressAlertPulse * 0.32);
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, pr2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
   function drawCompassRings(cx, cy, radius, fracture) {
     const baseAlpha = current.presence;
     const pulseExpand = heartbeatPulse * 14 - caughtPulse * 18;
@@ -191,7 +321,6 @@ export function createAmbientCanvas(canvas) {
     const midR = Math.max(32, radius * (0.94 - current.confidence * 0.05) + pulseExpand * 0.5);
     const innerR = Math.max(18, radius * (0.45 + (1 - current.confidence) * 0.08));
 
-    // Hairline horizon crosshairs
     ctx.save();
     ctx.strokeStyle = rgba(RULE, 0.4 * baseAlpha);
     ctx.lineWidth = 0.75;
@@ -202,7 +331,6 @@ export function createAmbientCanvas(canvas) {
     ctx.lineTo(cx, height);
     ctx.stroke();
 
-    // Diagonal vernier guides
     const diag = Math.max(width, height) * 0.75;
     ctx.strokeStyle = rgba(GRAPHITE, 0.075 * baseAlpha);
     ctx.setLineDash([3, 9]);
@@ -215,7 +343,6 @@ export function createAmbientCanvas(canvas) {
     ctx.setLineDash([]);
     ctx.restore();
 
-    // Outer segmented archival ring
     const arcCount = fracture > 0.04 ? 14 : 6;
     const slowRot = time * (0.018 + current.tension * 0.03);
     ctx.save();
@@ -246,7 +373,6 @@ export function createAmbientCanvas(canvas) {
     }
     ctx.restore();
 
-    // Degree tick marks around mid ring (72 hairline divisions)
     const ticks = 72;
     ctx.save();
     ctx.translate(cx, cy);
@@ -272,7 +398,6 @@ export function createAmbientCanvas(canvas) {
     }
     ctx.restore();
 
-    // Inner calibration ring & confidence arc
     ctx.save();
     ctx.strokeStyle = rgba(
       current.trust >= current.tension ? VERDIGRIS : VERMILION,
@@ -293,7 +418,6 @@ export function createAmbientCanvas(canvas) {
     ctx.arc(cx, cy, innerR + 6, confStart, confStart + confSpan);
     ctx.stroke();
 
-    // Subtle "watching iris" aperture inside the compass center
     const lookX = (focus.active ? (focus.smoothX - 0.5) * 2 : pointer.x) * 8.5;
     const lookY = (focus.active ? (focus.smoothY - 0.5) * 2 : pointer.y) * 6.5;
     const eyeW = 24 + current.tension * 6 + heartbeatPulse * 4;
@@ -339,27 +463,9 @@ export function createAmbientCanvas(canvas) {
     const ampY = radius * (0.76 + (1 - current.trust) * 0.12 + heartbeatPulse * 0.05);
 
     const layers = [
-      {
-        rgb: INK,
-        alpha: (0.17 + current.confidence * 0.08) * baseAlpha,
-        width: 1.05,
-        phaseShift: 0,
-        scale: 1,
-      },
-      {
-        rgb: VERDIGRIS,
-        alpha: (0.11 + current.trust * 0.16 + outsmartPulse * 0.34) * baseAlpha,
-        width: 0.85 + outsmartPulse * 0.6,
-        phaseShift: 0.24 - current.trust * 0.12,
-        scale: 0.94 + outsmartPulse * 0.06,
-      },
-      {
-        rgb: VERMILION,
-        alpha: (0.09 + current.tension * 0.18 + fracture * 0.32 + caughtPulse * 0.32) * baseAlpha,
-        width: 0.85 + fracture * 0.45 + caughtPulse * 0.5,
-        phaseShift: -0.28 - current.tension * 0.2,
-        scale: 1.03 + fracture * 0.08 - caughtPulse * 0.08,
-      },
+      { rgb: INK, alpha: (0.17 + current.confidence * 0.08) * baseAlpha, width: 1.05, phaseShift: 0, scale: 1 },
+      { rgb: VERDIGRIS, alpha: (0.11 + current.trust * 0.16 + outsmartPulse * 0.34) * baseAlpha, width: 0.85 + outsmartPulse * 0.6, phaseShift: 0.24 - current.trust * 0.12, scale: 0.94 + outsmartPulse * 0.06 },
+      { rgb: VERMILION, alpha: (0.09 + current.tension * 0.18 + fracture * 0.32 + caughtPulse * 0.32) * baseAlpha, width: 0.85 + fracture * 0.45 + caughtPulse * 0.5, phaseShift: -0.28 - current.tension * 0.2, scale: 1.03 + fracture * 0.08 - caughtPulse * 0.08 },
     ];
 
     for (let l = 0; l < layers.length; l += 1) {
@@ -392,7 +498,6 @@ export function createAmbientCanvas(canvas) {
       ctx.restore();
     }
 
-    // 12 quiet orbital phase beads
     const beadRadius = radius * 0.94;
     ctx.save();
     for (let i = 0; i < 12; i += 1) {
@@ -424,9 +529,13 @@ export function createAmbientCanvas(canvas) {
 
     const midX = (cx + tx) / 2 + Math.sin(time * 0.9) * 18;
     const midY = (cy + ty) / 2 - 22;
+    const isInt = currentAct === 'interrogation';
 
     ctx.save();
-    ctx.strokeStyle = rgba(focus.active ? VERMILION : GRAPHITE, focus.alpha * (focus.active ? 0.24 : 0.1));
+    ctx.strokeStyle = rgba(
+      focus.active ? VERMILION : isInt ? PARCHMENT : GRAPHITE,
+      focus.alpha * (focus.active ? 0.24 : 0.1)
+    );
     ctx.lineWidth = focus.active ? 0.95 : 0.65;
     ctx.setLineDash([4, 7]);
     ctx.beginPath();
@@ -435,7 +544,6 @@ export function createAmbientCanvas(canvas) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Small target crosshair ring where the apparatus is "looking"
     ctx.strokeStyle = rgba(VERMILION, focus.alpha * 0.28);
     ctx.lineWidth = 0.85;
     ctx.beginPath();
@@ -447,7 +555,6 @@ export function createAmbientCanvas(canvas) {
   function drawReactiveWaves(cx, cy, radius, fracture) {
     const baseAlpha = current.presence;
 
-    // 1) Surprise / general shockwave
     if (fracture > 0.02) {
       const expand = 1 - fracture;
       const waveR = radius * (0.28 + expand * 1.45);
@@ -460,7 +567,6 @@ export function createAmbientCanvas(canvas) {
       ctx.restore();
     }
 
-    // 2) Caught — tight vermilion ink-ring contraction locking inward
     if (caughtPulse > 0.02) {
       const shrinkR = radius * (0.34 + caughtPulse * 1.15);
       ctx.save();
@@ -469,7 +575,6 @@ export function createAmbientCanvas(canvas) {
       ctx.beginPath();
       ctx.arc(cx, cy, shrinkR, 0, Math.PI * 2);
       ctx.stroke();
-
       for (let i = 0; i < 8; i += 1) {
         const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
         ctx.beginPath();
@@ -480,7 +585,6 @@ export function createAmbientCanvas(canvas) {
       ctx.restore();
     }
 
-    // 3) Outsmarted — crisp verdigris expanding halo
     if (outsmartPulse > 0.02) {
       const expandR = radius * (0.35 + (1 - outsmartPulse) * 1.55);
       ctx.save();
@@ -492,7 +596,6 @@ export function createAmbientCanvas(canvas) {
       ctx.restore();
     }
 
-    // 4) Double Bluff — twin split concentric wave (decoy ring shatters into true ring)
     if (bluffPulse > 0.02) {
       const rOuter = radius * (0.45 + (1 - bluffPulse) * 1.35);
       const rInner = radius * (0.28 + (1 - bluffPulse) * 0.85);
@@ -504,7 +607,6 @@ export function createAmbientCanvas(canvas) {
       ctx.arc(cx, cy, rOuter, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
-
       ctx.strokeStyle = rgba(INK, bluffPulse * 0.45 * baseAlpha);
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -513,7 +615,6 @@ export function createAmbientCanvas(canvas) {
       ctx.restore();
     }
 
-    // 5) Heartbeat pulse ring
     if (heartbeatPulse > 0.02) {
       const hr = radius * (0.5 + (1 - heartbeatPulse) * 0.65);
       ctx.save();
@@ -525,7 +626,6 @@ export function createAmbientCanvas(canvas) {
       ctx.restore();
     }
 
-    // 6) Flying ink particle shards (Outsmart / Bluff bursts)
     if (shards.length > 0) {
       ctx.save();
       for (const s of shards) {
@@ -548,6 +648,12 @@ export function createAmbientCanvas(canvas) {
     const minDim = Math.min(width, height);
     const radius = Math.max(120, Math.min(315, minDim * 0.34));
     const fracture = Math.max(0, Math.min(1, surprisePulse + current.surprise * 0.28));
+
+    if (currentAct === 'interrogation') {
+      drawInterrogatorScene(cx, cy);
+      drawWatchingTether(cx, cy);
+      return;
+    }
 
     drawCompassRings(cx, cy, radius, fracture);
     drawLissajous(cx, cy, radius, fracture);
@@ -576,12 +682,15 @@ export function createAmbientCanvas(canvas) {
     current.anchorY = lerp(current.anchorY, target.anchorY, 1 - Math.exp(-dt * 2.1));
     current.presence = lerp(current.presence, target.presence, 1 - Math.exp(-dt * 2.4));
 
+    interrogation.smoothRead = lerp(interrogation.smoothRead, interrogation.readPct, 1 - Math.exp(-dt * 3.0));
+    interrogation.smoothUrgency = lerp(interrogation.smoothUrgency, interrogation.urgency, 1 - Math.exp(-dt * 4.2));
+    interrogation.smoothPress = lerp(interrogation.smoothPress, interrogation.pressActive ? 1 : 0, 1 - Math.exp(-dt * 4.5));
+
     const pSmooth = 1 - Math.exp(-dt * 4.5);
     pointer.x = lerp(pointer.x, pointer.targetX, pSmooth);
     pointer.y = lerp(pointer.y, pointer.targetY, pSmooth);
     pointer.energy *= Math.exp(-dt * 3.2);
 
-    // Focus tether follows hovered choice plate or gently drifts to cursor
     const targetFX = focus.active ? focus.x : pointer.clientX !== null ? pointer.clientX / width : 0.5;
     const targetFY = focus.active ? focus.y : pointer.clientY !== null ? pointer.clientY / height : 0.5;
     focus.smoothX = lerp(focus.smoothX, targetFX, 1 - Math.exp(-dt * 5.2));
@@ -593,6 +702,8 @@ export function createAmbientCanvas(canvas) {
     outsmartPulse = outsmartPulse > 0.004 ? outsmartPulse * Math.exp(-dt * 1.35) : 0;
     bluffPulse = bluffPulse > 0.004 ? bluffPulse * Math.exp(-dt * 1.25) : 0;
     heartbeatPulse = heartbeatPulse > 0.004 ? heartbeatPulse * Math.exp(-dt * 2.4) : 0;
+    stampPulse = stampPulse > 0.004 ? stampPulse * Math.exp(-dt * 2.0) : 0;
+    pressAlertPulse = pressAlertPulse > 0.004 ? pressAlertPulse * Math.exp(-dt * 1.6) : 0;
 
     for (let i = shards.length - 1; i >= 0; i -= 1) {
       const s = shards[i];
@@ -651,7 +762,10 @@ export function createAmbientCanvas(canvas) {
         rafId = null;
       }
       Object.assign(current, target);
-      surprisePulse = caughtPulse = outsmartPulse = bluffPulse = heartbeatPulse = 0;
+      interrogation.smoothRead = interrogation.readPct;
+      interrogation.smoothUrgency = interrogation.urgency;
+      interrogation.smoothPress = interrogation.pressActive ? 1 : 0;
+      surprisePulse = caughtPulse = outsmartPulse = bluffPulse = heartbeatPulse = stampPulse = pressAlertPulse = 0;
       shards.length = 0;
       render();
     } else {
@@ -677,8 +791,12 @@ export function createAmbientCanvas(canvas) {
       if (signals.confidence !== undefined) {
         target.confidence = clamp01(signals.confidence, target.confidence);
       }
+      if (signals.readPct !== undefined) {
+        interrogation.readPct = clamp01(Number(signals.readPct) / 100, interrogation.readPct);
+      }
       if (reducedMotion) {
         Object.assign(current, target);
+        interrogation.smoothRead = interrogation.readPct;
         render();
       }
     },
@@ -689,6 +807,26 @@ export function createAmbientCanvas(canvas) {
         current.anchorY = target.anchorY;
         current.presence = target.presence;
         render();
+      }
+    },
+    setInterrogationState({ readPct, urgency, pressActive } = {}) {
+      if (readPct !== undefined) {
+        const norm = Number(readPct) > 1 ? Number(readPct) / 100 : Number(readPct);
+        interrogation.readPct = clamp01(norm, interrogation.readPct);
+      }
+      if (urgency !== undefined) {
+        interrogation.urgency = clamp01(urgency, interrogation.urgency);
+      }
+      if (pressActive !== undefined) {
+        interrogation.pressActive = Boolean(pressActive);
+      }
+      if (reducedMotion) {
+        interrogation.smoothRead = interrogation.readPct;
+        interrogation.smoothUrgency = interrogation.urgency;
+        interrogation.smoothPress = interrogation.pressActive ? 1 : 0;
+        render();
+      } else {
+        ensureLoop();
       }
     },
     setFocusTarget(xNorm, yNorm) {
@@ -730,6 +868,17 @@ export function createAmbientCanvas(canvas) {
     triggerPulse(intensity = 0.7) {
       if (reducedMotion) return;
       heartbeatPulse = Math.max(heartbeatPulse, Math.min(1, Math.max(0.25, intensity)));
+      ensureLoop();
+    },
+    triggerStamp() {
+      if (reducedMotion) return;
+      stampPulse = 1.0;
+      ensureLoop();
+    },
+    triggerPressAlert() {
+      if (reducedMotion) return;
+      pressAlertPulse = 1.05;
+      heartbeatPulse = Math.max(heartbeatPulse, 0.72);
       ensureLoop();
     },
     resize,

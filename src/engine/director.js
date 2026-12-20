@@ -480,6 +480,35 @@ export function buildMonograph(session) {
       ? 'Stop keeping neat rhythms in the Mind Reader; messy streaks are harder to trap.'
       : 'Watch the decoy envelopes next time — defiance on cue is still a pattern.');
 
+  let intakeRead = null;
+  const cold = session.interrogation?.coldRead;
+  if (cold) {
+    const firstTurn = session.history.find((h) => h.turnIndex === 0 && h.cycle === 1) ?? session.history[0];
+    let comparisonNote;
+    if (firstTurn) {
+      const actualRisk = firstTurn.evaluation?.extra?.mathChoice === 'risk' || firstTurn.evaluation?.chosenId === 'risk';
+      const betRisk = String(cold.openingBet || '').includes('coin flip');
+      comparisonNote =
+        actualRisk === betRisk
+          ? `Intake call held: ${cold.caseCode} ("${cold.headline}") predicted your opening lean on Round 1 — and you delivered it.`
+          : `Intake upset: ${cold.caseCode} ("${cold.headline}") called the opposite opening move on Round 1 — proof you shifted once real seals hit the table.`;
+    } else {
+      comparisonNote = `Entered from ${cold.caseCode} (${cold.deckTitle}) with ${cold.readPct}% baseline read.`;
+    }
+
+    intakeRead = {
+      deckId: cold.deckId,
+      deckTitle: cold.deckTitle,
+      caseCode: cold.caseCode,
+      headline: cold.headline,
+      readPct: cold.readPct,
+      stamps: [...(cold.stamps || [])],
+      openingBet: cold.openingBet,
+      tempoLabel: cold.tempoLabel,
+      comparisonNote,
+    };
+  }
+
   return {
     cycle: session.cycle,
     cycleMode: session.cycleMode,
@@ -497,5 +526,6 @@ export function buildMonograph(session) {
     calibrationBins: calibration.bins,
     counterfactualNote,
     cycleAdvice,
+    intakeRead,
   };
 }
