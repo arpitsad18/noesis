@@ -783,30 +783,36 @@ function mountAmbiguityVault(container, encounter, { onPeekVault, onSubmit, onTi
   const tracker = createPointerTracker(container);
 
   function renderVault() {
+    const prizeText = escapeHtml(Number(encounter.prize || 1000).toLocaleString('en-US'));
+    const veiledAria = peekedSampleKnown
+      ? `Choose Vessel II — Veiled unknown distribution, sampled ${escapeHtml(sampleVerdigris)} of ${escapeHtml(sampleSize)} Verdigris, Verdigris draw pays +${prizeText}`
+      : `Choose Vessel II — Veiled unknown distribution, 100 marbles, Verdigris draw pays +${prizeText}`;
+    const knownAria = `Choose Vessel I — Known 50/50 distribution, 50 Verdigris and 50 Vermilion, Verdigris draw pays +${prizeText}`;
+
     container.innerHTML = renderInstrumentShell(
       encounter,
       `
         <div class="urn-stage">
           ${sealHtml}
           <div class="urn-pair">
-            <button type="button" class="urn-card is-known" data-urn="known" ${submitted ? 'disabled' : ''}>
+            <button type="button" class="urn-card is-known" data-urn="known" aria-label="${knownAria}" ${submitted ? 'disabled' : ''}>
               <canvas class="urn-canvas" id="urn-known-canvas" aria-hidden="true"></canvas>
               <span class="choice-key">1</span>
-              <h2 class="urn-title">Vessel I · Known</h2>
+              <span class="urn-title">Vessel I · Known</span>
               <span class="urn-ratio">50 Verdigris · 50 Vermilion</span>
-              <span class="choice-sub">Verdigris draw pays +${escapeHtml(Number(encounter.prize || 1000).toLocaleString('en-US'))}</span>
+              <span class="choice-sub">Verdigris draw pays +${prizeText}</span>
             </button>
 
-            <button type="button" class="urn-card is-veiled" data-urn="veiled" ${submitted ? 'disabled' : ''}>
+            <button type="button" class="urn-card is-veiled" data-urn="veiled" aria-label="${veiledAria}" ${submitted ? 'disabled' : ''}>
               <canvas class="urn-canvas" id="urn-veiled-canvas" aria-hidden="true"></canvas>
               <span class="choice-key">2</span>
-              <h2 class="urn-title">Vessel II · Veiled</h2>
+              <span class="urn-title">Vessel II · Veiled</span>
               <span class="urn-ratio">${
                 peekedSampleKnown
-                  ? `Sampled ${sampleVerdigris}/${sampleSize} Verdigris`
+                  ? `Sampled ${escapeHtml(sampleVerdigris)}/${escapeHtml(sampleSize)} Verdigris`
                   : '100 Marbles · Undisclosed Split'
               }</span>
-              <span class="choice-sub">Verdigris draw pays +${escapeHtml(Number(encounter.prize || 1000).toLocaleString('en-US'))}</span>
+              <span class="choice-sub">Verdigris draw pays +${prizeText}</span>
             </button>
           </div>
 
