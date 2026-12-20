@@ -100,6 +100,10 @@ function hasSavedProgress() {
 let showingPrologue = true;
 let visitedGlassBoxThisTurn = false;
 let freshRevealPending = false;
+let freshColdReadPending = false;
+let reelIntroShown = false;
+let reelExposure = 0.08;
+let reelExposurePeeked = false;
 let currentViewDestroy = null;
 let renderToken = 0;
 
@@ -419,6 +423,10 @@ function beginFreshInterrogation(prologueSignal = null) {
   copyWhispered = false;
   visitedGlassBoxThisTurn = false;
   freshRevealPending = false;
+  freshColdReadPending = false;
+  reelIntroShown = false;
+  reelExposure = 0.08;
+  reelExposurePeeked = false;
   showingPrologue = false;
 
   if (prologueSignal) {
@@ -430,7 +438,8 @@ function beginFreshInterrogation(prologueSignal = null) {
     count: 6,
   });
   recordIntakeMemory({ deckId: intState?.deck?.id || null });
-  audio.playDeskLampOn?.();
+  (audio.playBulbHumStart || audio.playDeskLampOn)?.();
+  ambientCanvas.setInterrogationState({ readPct: intState?.readPct ?? 12, urgency: 0, pressActive: false, exposure: 0.08, screenLifted: false });
   persist();
   showCurrentStage();
 }
@@ -468,6 +477,7 @@ function showPrologueView() {
         skipInterrogation(session);
         visitedGlassBoxThisTurn = false;
         freshRevealPending = false;
+        freshColdReadPending = false;
         showingPrologue = false;
         persist();
         await showCurrentStage();
@@ -479,6 +489,7 @@ function showPrologueView() {
       try {
         showingPrologue = false;
         freshRevealPending = false;
+        freshColdReadPending = false;
         lastPlayerScore = session.playerScore;
         lastSystemScore = session.systemScore;
         if (session.act === 'prologue') {
@@ -504,10 +515,29 @@ function showInterrogationStage() {
   syncAtmosphere('interrogation');
 
   if (ist.coldRead || ist.done) {
-    audio.playDossierStamp?.();
-    ambientCanvas.setInterrogationState({ readPct: ist.coldRead?.readPct ?? ist.readPct, urgency: 0, pressActive: false });
-    ambientCanvas.triggerStamp?.();
+    const showPull = freshColdReadPending;
+    freshColdReadPending = false;
+    ambientCanvas.setInterrogationState({
+      readPct: ist.coldRead?.readPct ?? ist.readPct,
+      urgency: 0,
+      pressActive: false,
+      exposure: reelExposure,
+      screenLifted: !showPull,
+    });
+    if (!showPull) {
+      audio.playDossierStamp?.();
+      ambientCanvas.triggerStamp?.();
+    }
     currentViewDestroy = renderColdRead(DOM.main, ist.coldRead, {
+      skipPullGate: !showPull,
+      onSlideClack() {
+        (audio.playSlideClack || audio.playTapeClick)?.();
+      },
+      onScreenRetract() {
+        audio.playScreenRetract?.();
+        audio.playDossierStamp?.();
+        ambientCanvas.triggerScreenLift?.();
+      },
       async onStartDuel() {
         try {
           completeInterrogation(session);
@@ -537,12 +567,30 @@ function showInterrogationStage() {
     return;
   }
 
+  const showGate = !reelIntroShown && ist.index === 0 && ist.answers.length === 0 && !ist.activePress;
+  if (showGate) {
+    reelIntroShown = true;
+  }
+
   currentViewDestroy = renderInterrogation(DOM.main, ist, {
-    onDeskClick() {
-      audio.playTapeClick?.();
+    showIntroGate: showGate,
+    initialExposure: reelExposure,
+    onExposureChange(value) {
+      reelExposure = value;
     },
-    onInterrogatorLine() {
-      audio.playInterrogatorLine?.();
+    onExposurePeek() {
+      if (!reelExposurePeeked) {
+        reelExposurePeeked = true;
+        audio.playWhisperTick?.();
+        whisper('Lamp turned up. Curious what hides in the margin?', { force: true });
+      }
+    },
+    onSlideClack() {
+      (audio.playSlideClack || audio.playTapeClick)?.();
+    },
+    onShutterBlink() {
+      audio.playShutterBlink?.();
+      ambientCanvas.triggerShutterBlink?.();
     },
     onPressAlert() {
       audio.playPressAlert?.();
@@ -574,6 +622,9 @@ function showInterrogationStage() {
         persist();
         return out;
       }
+      if (out.done) {
+        freshColdReadPending = true;
+      }
       recordIntakeMemory({
         questionId: activeQ?.id || null,
         deckId: ist.deck?.id || null,
@@ -593,6 +644,7 @@ function showInterrogationStage() {
         skipInterrogation(session);
         visitedGlassBoxThisTurn = false;
         freshRevealPending = false;
+        freshColdReadPending = false;
         persist();
         await showCurrentStage();
       } catch (err) {
@@ -855,6 +907,10 @@ function handleEraseAll() {
   hasMeaningfulSavedState = false;
   visitedGlassBoxThisTurn = false;
   freshRevealPending = false;
+  freshColdReadPending = false;
+  reelIntroShown = false;
+  reelExposure = 0.08;
+  reelExposurePeeked = false;
   lastPlayerScore = 0;
   lastSystemScore = 0;
   openerWhispered = false;

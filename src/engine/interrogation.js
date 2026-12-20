@@ -620,7 +620,7 @@ export const INTERROGATION_QUESTIONS = Object.freeze([
     timed: false,
     pressProbe: {
       triggerOptionIds: ['cover'],
-      line: 'Stop and look at the tape. You just lied for someone who wouldn’t even tell you *why* they needed two missing hours.',
+      line: 'Stop and look at the tape. You just lied for someone who wouldn’t even tell you why they needed two missing hours.',
       holdLabel: 'I back my people',
       reviseLabel: 'Fine — I ask first',
       holdTraitAdjust: [
@@ -845,7 +845,7 @@ export const INTERROGATION_QUESTIONS = Object.freeze([
     id: 'ta-6',
     deckId: 'the_alibi',
     kind: 'scenario',
-    prompt: 'Two suspects confess separately. Only one can be telling the truth — and one of them actually protects *you* by lying. Do you press to uncover the real story?',
+    prompt: 'Two suspects confess separately. Only one can be telling the truth — and one of them actually protects you by lying. Do you press to uncover the real story?',
     sub: 'Safe silence vs expensive truth.',
     timed: false,
     options: [
@@ -1310,7 +1310,7 @@ export const INTERROGATION_QUESTIONS = Object.freeze([
     id: 'lt-4',
     deckId: 'last_train',
     kind: 'riddle',
-    prompt: 'A delay doubles every hour you sit waiting. By hour 12, the station finally closes. When was the wait *halfway* to breaking point?',
+    prompt: 'A delay doubles every hour you sit waiting. By hour 12, the station finally closes. When was the wait halfway to breaking point?',
     sub: 'Snap arithmetic under the clock.',
     timed: true,
     timeLimitSec: 8,
@@ -1515,7 +1515,7 @@ export const INTERROGATION_QUESTIONS = Object.freeze([
       },
       {
         id: 'swap',
-        label: 'Keep the cash and guess *your* guess',
+        label: 'Keep the cash and guess your guess',
         sub: 'Turn the desk back around.',
         stamp: 'HUNTER',
         traits: [

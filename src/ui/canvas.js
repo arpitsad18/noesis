@@ -1,11 +1,12 @@
 /**
- * NOESIS — Living Geometric Subject & Interrogator Apparatus (Canvas 2D)
+ * NOESIS — Living Geometric Subject & Screening-Room Projector Beam (Canvas 2D)
  *
  * A DPR-scaled archival ink-compass, watching iris aperture, and Lissajous
- * harmonic phase portrait. During `act === 'interrogation'` (Room Zero), it
- * shifts into an across-the-table Interrogator presence with a soft overhead
- * lamp cone, gaze-tracking arch rings, urgency narrowing, and rubber-stamp
- * ripple feedback. Respects `prefers-reduced-motion` and tab visibility.
+ * harmonic phase portrait during the main duel. During `act === 'interrogation'`
+ * (Room Zero), transforms into a darkened 35mm screening auditorium with a
+ * flickering volumetric projector beam, drifting dust motes, exposure-reactive
+ * ambiance, restrained twin-point gaze pinpoints behind the screen, shutter
+ * blinks, and screen-lift illumination. Respects `prefers-reduced-motion`.
  */
 
 const INK = [23, 22, 20];
@@ -33,6 +34,22 @@ function seededOffset(index, phase) {
   return Math.sin(index * 12.9898 + phase * 78.233) * 0.5;
 }
 
+function createDustMotes(count = 38) {
+  const motes = [];
+  for (let i = 0; i < count; i += 1) {
+    motes.push({
+      x: Math.random(),
+      y: Math.random(),
+      vx: (Math.random() - 0.5) * 0.012,
+      vy: 0.004 + Math.random() * 0.012,
+      r: 0.75 + Math.random() * 1.45,
+      phase: Math.random() * Math.PI * 2,
+      alpha: 0.16 + Math.random() * 0.42,
+    });
+  }
+  return motes;
+}
+
 export function createAmbientCanvas(canvas) {
   const noop = {
     setSignals() {},
@@ -47,6 +64,8 @@ export function createAmbientCanvas(canvas) {
     triggerPulse() {},
     triggerStamp() {},
     triggerPressAlert() {},
+    triggerShutterBlink() {},
+    triggerScreenLift() {},
     resize() {},
     destroy() {},
   };
@@ -82,6 +101,10 @@ export function createAmbientCanvas(canvas) {
     smoothUrgency: 0,
     pressActive: false,
     smoothPress: 0,
+    exposure: 0.08,
+    smoothExposure: 0.08,
+    screenLifted: false,
+    smoothLift: 0,
   };
 
   const pointer = {
@@ -105,6 +128,7 @@ export function createAmbientCanvas(canvas) {
     alpha: 0,
   };
 
+  const dust = createDustMotes(40);
   let surprisePulse = 0;
   let surprisePhase = 0;
   let caughtPulse = 0;
@@ -113,6 +137,7 @@ export function createAmbientCanvas(canvas) {
   let heartbeatPulse = 0;
   let stampPulse = 0;
   let pressAlertPulse = 0;
+  let shutterBlinkPulse = 0;
   const shards = [];
 
   let width = 1280;
@@ -127,6 +152,9 @@ export function createAmbientCanvas(canvas) {
   function updateAnchorForAct(act) {
     currentAct = act || 'prologue';
     const wide = width >= 960;
+    if (currentAct !== 'interrogation') {
+      interrogation.screenLifted = false;
+    }
     switch (currentAct) {
       case 'prologue':
         target.anchorX = 0.5;
@@ -135,8 +163,8 @@ export function createAmbientCanvas(canvas) {
         break;
       case 'interrogation':
         target.anchorX = 0.5;
-        target.anchorY = 0.22;
-        target.presence = 0.92;
+        target.anchorY = 0.36;
+        target.presence = 1.0;
         break;
       case 'observation':
         target.anchorX = wide ? 0.78 : 0.5;
@@ -202,115 +230,149 @@ export function createAmbientCanvas(canvas) {
     }
   }
 
-  function drawInterrogatorScene(cx, cy) {
-    const lean = interrogation.smoothRead * 0.2 + interrogation.smoothPress * 0.24;
-    const urgency = interrogation.smoothUrgency;
-    const scale = 1 + lean + heartbeatPulse * 0.04;
-    const baseR = Math.max(76, Math.min(138, Math.min(width, height) * 0.16)) * scale;
+  function drawScreeningRoom(dt = 0) {
+    // Warm sepia-tungsten darkened archival screening room
+    const bgGrad = ctx.createRadialGradient(width * 0.5, height * 0.42, 60, width * 0.5, height * 0.5, Math.max(width, height) * 0.72);
+    bgGrad.addColorStop(0, '#181410');
+    bgGrad.addColorStop(0.55, '#100D0B');
+    bgGrad.addColorStop(1, '#090807');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height);
 
-    // 1) Overhead banker's-lamp light cone falling onto the center desk
+    const flicker = reducedMotion
+      ? 1.0
+      : 0.96 +
+        Math.sin(time * 31.3) * 0.015 +
+        Math.sin(time * 13.7) * 0.012 +
+        Math.cos(time * 5.2) * 0.013;
+
+    // Brief lamp shutter cut during slide change
+    const shutterGain = Math.max(0.06, 1 - shutterBlinkPulse * 0.92);
+    const exposureBoost = 0.72 + interrogation.smoothExposure * 0.85;
+    const beamIntensity = flicker * shutterGain * (0.11 + interrogation.smoothLift * 0.06) * exposureBoost;
+
+    // Diagonal / overhead volumetric 35mm projector beam sweeping onto the screen
+    const srcX = width * 0.5 + Math.min(width * 0.24, 240) * 0.14;
+    const srcY = height + 40;
+    const screenLeft = width * 0.5 - Math.min(width * 0.44, 460);
+    const screenRight = width * 0.5 + Math.min(width * 0.44, 460);
+    const screenTop = height * 0.09;
+
     ctx.save();
-    const cone = ctx.createLinearGradient(cx, 0, cx, height * 0.92);
-    cone.addColorStop(0, rgba(PARCHMENT, 0.14 + urgency * 0.05));
-    cone.addColorStop(0.55, rgba(PARCHMENT, 0.05));
-    cone.addColorStop(1, rgba(PARCHMENT, 0));
-    ctx.fillStyle = cone;
+    const beamGrad = ctx.createLinearGradient(srcX, srcY, width * 0.5, screenTop);
+    beamGrad.addColorStop(0, rgba(PARCHMENT, beamIntensity * 0.55));
+    beamGrad.addColorStop(0.55, rgba(PARCHMENT, beamIntensity * 0.95));
+    beamGrad.addColorStop(1, rgba(PARCHMENT, beamIntensity * 0.35));
+    ctx.fillStyle = beamGrad;
     ctx.beginPath();
-    ctx.moveTo(cx - Math.min(width * 0.18, 170), 0);
-    ctx.lineTo(cx + Math.min(width * 0.18, 170), 0);
-    ctx.lineTo(cx + Math.min(width * 0.52, 540), height);
-    ctx.lineTo(cx - Math.min(width * 0.52, 540), height);
+    ctx.moveTo(srcX - 18, srcY);
+    ctx.lineTo(srcX + 18, srcY);
+    ctx.lineTo(screenRight + 32, screenTop);
+    ctx.lineTo(screenLeft - 32, screenTop);
     ctx.closePath();
     ctx.fill();
 
-    // Subtle tabletop horizon hairline
-    ctx.strokeStyle = rgba(PARCHMENT, 0.12);
-    ctx.lineWidth = 0.85;
-    ctx.beginPath();
-    ctx.moveTo(0, height * 0.26);
-    ctx.lineTo(width, height * 0.26);
-    ctx.stroke();
-
-    // 2) Twin poised geometric arch / gaze rings tracking cursor/hovered card
-    const gazeX = (focus.active ? (focus.smoothX - 0.5) * 2 : pointer.x) * 22;
-    const gazeY = (focus.active ? (focus.smoothY - 0.4) * 1.6 : pointer.y) * 11;
-    const eyeSpan = baseR * 0.88;
-    const eyeOpen = Math.max(0.24, 0.52 - urgency * 0.24 - interrogation.smoothPress * 0.16);
-
-    // Outer calibrated compass arc (light parchment ink on warm dark backdrop)
-    ctx.strokeStyle = rgba(
-      interrogation.smoothPress > 0.2 || urgency > 0.55 ? VERMILION : PARCHMENT,
-      0.24 + interrogation.smoothRead * 0.14
+    // Soft tungsten screen wall spill
+    const spill = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.4,
+      40,
+      width * 0.5,
+      height * 0.42,
+      Math.max(width * 0.42, 340)
     );
-    ctx.lineWidth = 1.05;
+    spill.addColorStop(0, rgba(PARCHMENT, (0.14 + interrogation.smoothExposure * 0.06) * shutterGain));
+    spill.addColorStop(0.65, rgba(PARCHMENT, 0.032 * shutterGain));
+    spill.addColorStop(1, rgba(PARCHMENT, 0));
+    ctx.fillStyle = spill;
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle floating dust motes catching light inside the projector beam
+    for (const m of dust) {
+      if (!reducedMotion && dt > 0) {
+        m.x += (m.vx + Math.sin(time * 0.4 + m.phase) * 0.004) * dt;
+        m.y -= m.vy * dt;
+        if (m.y < -0.02) {
+          m.y = 1.04;
+          m.x = Math.random();
+        }
+        if (m.x < -0.02) m.x = 1.02;
+        if (m.x > 1.02) m.x = -0.02;
+      }
+
+      const mx = m.x * width;
+      const my = m.y * height;
+      const distFromCenter = Math.abs(mx - width * 0.5);
+      const beamHalfW = lerp(45, Math.min(width * 0.48, 480), 1 - my / Math.max(1, height));
+      if (distFromCenter > beamHalfW + 80) continue;
+
+      const beamFade = Math.max(0, 1 - distFromCenter / (beamHalfW + 80));
+      const twinkle = 0.72 + Math.sin(time * 2.1 + m.phase) * 0.28;
+      ctx.fillStyle = rgba(PARCHMENT, m.alpha * beamFade * twinkle * shutterGain * (0.65 + interrogation.smoothExposure * 0.75));
+      ctx.beginPath();
+      ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Abstract optical lens calibration ring & hairline crosshair behind screen
+    const lensAlpha =
+      (0.08 +
+        interrogation.smoothExposure * 0.2 +
+        interrogation.smoothRead * 0.16 +
+        interrogation.smoothPress * 0.24 +
+        interrogation.smoothUrgency * 0.14 +
+        interrogation.smoothLift * 0.22) *
+      shutterGain;
+    const lx = width * 0.5 + (focus.active ? (focus.smoothX - 0.5) * 14 : pointer.x * 7);
+    const ly = height * (interrogation.screenLifted ? 0.15 : 0.12) + (focus.active ? (focus.smoothY - 0.4) * 5 : pointer.y * 3);
+    const lensR = 18 + interrogation.smoothRead * 9 + interrogation.smoothLift * 6 - interrogation.smoothUrgency * 4;
+    const lensRGB =
+      interrogation.smoothPress > 0.25 || interrogation.smoothUrgency > 0.62 ? VERMILION : PARCHMENT;
+
+    ctx.strokeStyle = rgba(lensRGB, Math.min(0.62, lensAlpha));
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.arc(cx, cy, baseR * 1.24, Math.PI * 0.14, Math.PI * 0.86);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, cy, baseR * 1.24, Math.PI * 1.14, Math.PI * 1.86);
+    ctx.arc(lx, ly, lensR, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Progress arc reflecting real `readPct`
-    const readSweep = Math.PI * 2 * Math.max(0.05, interrogation.smoothRead);
-    ctx.strokeStyle = rgba(VERMILION, 0.42 + interrogation.smoothPress * 0.25);
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = rgba(PARCHMENT, Math.min(0.32, lensAlpha * 0.72));
+    ctx.lineWidth = 0.7;
     ctx.beginPath();
-    ctx.arc(cx, cy, baseR * 1.08, -Math.PI / 2, -Math.PI / 2 + readSweep);
+    ctx.moveTo(lx - lensR - 14, ly);
+    ctx.lineTo(lx - lensR + 4, ly);
+    ctx.moveTo(lx + lensR - 4, ly);
+    ctx.lineTo(lx + lensR + 14, ly);
+    ctx.moveTo(lx, ly - lensR - 8);
+    ctx.lineTo(lx, ly - lensR + 3);
+    ctx.moveTo(lx, ly + lensR - 3);
+    ctx.lineTo(lx, ly + lensR + 8);
     ctx.stroke();
 
-    // Minimalist watching iris arch
-    ctx.strokeStyle = rgba(PARCHMENT, 0.34);
-    ctx.lineWidth = 1.2;
+    ctx.fillStyle = rgba(lensRGB, Math.min(0.75, lensAlpha * 1.15));
     ctx.beginPath();
-    ctx.moveTo(cx - eyeSpan, cy);
-    ctx.quadraticCurveTo(cx, cy - eyeSpan * eyeOpen, cx + eyeSpan, cy);
-    ctx.quadraticCurveTo(cx, cy + eyeSpan * eyeOpen, cx - eyeSpan, cy);
-    ctx.stroke();
-
-    // Dual inner tracking rings
-    const irisR = Math.max(12, 18 + interrogation.smoothRead * 12 + heartbeatPulse * 4);
-    ctx.strokeStyle = rgba(
-      urgency > 0.5 || interrogation.smoothPress > 0.2 ? VERMILION : PARCHMENT,
-      0.42 + urgency * 0.24
-    );
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(cx + gazeX * 0.72, cy + gazeY * 0.6, irisR, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.fillStyle = rgba(
-      interrogation.smoothPress > 0.2 || urgency > 0.48 ? VERMILION : PARCHMENT,
-      0.56
-    );
-    ctx.beginPath();
-    ctx.arc(cx + gazeX * 0.85, cy + gazeY * 0.68, 4.2 + interrogation.smoothRead * 2.5, 0, Math.PI * 2);
+    ctx.arc(lx, ly, 2.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Stamp ripple & press alert waves
+    // Subtle stamp ripple in the auditorium dust when a slide stamps
     if (stampPulse > 0.02) {
-      const sr = baseR * (0.45 + (1 - stampPulse) * 1.9);
-      ctx.strokeStyle = rgba(VERMILION, stampPulse * 0.52);
-      ctx.lineWidth = 2.0 * stampPulse;
+      const sr = 60 + (1 - stampPulse) * Math.min(width, height) * 0.42;
+      ctx.strokeStyle = rgba(VERMILION, stampPulse * 0.35);
+      ctx.lineWidth = 1.4 * stampPulse;
       ctx.beginPath();
-      ctx.arc(cx, cy, sr, 0, Math.PI * 2);
+      ctx.arc(width * 0.5, height * 0.44, sr, 0, Math.PI * 2);
       ctx.stroke();
     }
+
+    // Press-probe interrupt subtle dim-ring pulse
     if (pressAlertPulse > 0.02) {
-      const pr1 = baseR * (0.35 + (1 - pressAlertPulse) * 1.5);
-      const pr2 = baseR * (0.55 + (1 - pressAlertPulse) * 2.15);
-      ctx.strokeStyle = rgba(VERMILION, pressAlertPulse * 0.65);
+      const pr = 90 + (1 - pressAlertPulse) * Math.min(width, height) * 0.48;
+      ctx.strokeStyle = rgba(VERMILION, pressAlertPulse * 0.55);
       ctx.lineWidth = 1.8 * pressAlertPulse;
       ctx.beginPath();
-      ctx.arc(cx, cy, pr1, 0, Math.PI * 2);
+      ctx.arc(width * 0.5, height * 0.4, pr, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = rgba(PARCHMENT, pressAlertPulse * 0.32);
-      ctx.lineWidth = 1.1;
-      ctx.setLineDash([8, 8]);
-      ctx.beginPath();
-      ctx.arc(cx, cy, pr2, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
     }
+
     ctx.restore();
   }
 
@@ -521,7 +583,7 @@ export function createAmbientCanvas(canvas) {
   }
 
   function drawWatchingTether(cx, cy) {
-    if (focus.alpha <= 0.015 || currentAct === 'prologue' || currentAct === 'monograph') return;
+    if (focus.alpha <= 0.015 || currentAct === 'prologue' || currentAct === 'monograph' || currentAct === 'interrogation') return;
     const tx = focus.smoothX * width;
     const ty = focus.smoothY * height;
     const dist = Math.hypot(tx - cx, ty - cy);
@@ -529,13 +591,9 @@ export function createAmbientCanvas(canvas) {
 
     const midX = (cx + tx) / 2 + Math.sin(time * 0.9) * 18;
     const midY = (cy + ty) / 2 - 22;
-    const isInt = currentAct === 'interrogation';
 
     ctx.save();
-    ctx.strokeStyle = rgba(
-      focus.active ? VERMILION : isInt ? PARCHMENT : GRAPHITE,
-      focus.alpha * (focus.active ? 0.24 : 0.1)
-    );
+    ctx.strokeStyle = rgba(focus.active ? VERMILION : GRAPHITE, focus.alpha * (focus.active ? 0.24 : 0.1));
     ctx.lineWidth = focus.active ? 0.95 : 0.65;
     ctx.setLineDash([4, 7]);
     ctx.beginPath();
@@ -640,20 +698,19 @@ export function createAmbientCanvas(canvas) {
     }
   }
 
-  function render() {
+  function render(dt = 0) {
     ctx.clearRect(0, 0, width, height);
+
+    if (currentAct === 'interrogation') {
+      drawScreeningRoom(dt);
+      return;
+    }
 
     const cx = width * current.anchorX + pointer.x * 16;
     const cy = height * current.anchorY + pointer.y * 12;
     const minDim = Math.min(width, height);
     const radius = Math.max(120, Math.min(315, minDim * 0.34));
     const fracture = Math.max(0, Math.min(1, surprisePulse + current.surprise * 0.28));
-
-    if (currentAct === 'interrogation') {
-      drawInterrogatorScene(cx, cy);
-      drawWatchingTether(cx, cy);
-      return;
-    }
 
     drawCompassRings(cx, cy, radius, fracture);
     drawLissajous(cx, cy, radius, fracture);
@@ -685,6 +742,8 @@ export function createAmbientCanvas(canvas) {
     interrogation.smoothRead = lerp(interrogation.smoothRead, interrogation.readPct, 1 - Math.exp(-dt * 3.0));
     interrogation.smoothUrgency = lerp(interrogation.smoothUrgency, interrogation.urgency, 1 - Math.exp(-dt * 4.2));
     interrogation.smoothPress = lerp(interrogation.smoothPress, interrogation.pressActive ? 1 : 0, 1 - Math.exp(-dt * 4.5));
+    interrogation.smoothExposure = lerp(interrogation.smoothExposure, interrogation.exposure, 1 - Math.exp(-dt * 5.0));
+    interrogation.smoothLift = lerp(interrogation.smoothLift, interrogation.screenLifted ? 1 : 0, 1 - Math.exp(-dt * 2.6));
 
     const pSmooth = 1 - Math.exp(-dt * 4.5);
     pointer.x = lerp(pointer.x, pointer.targetX, pSmooth);
@@ -704,6 +763,7 @@ export function createAmbientCanvas(canvas) {
     heartbeatPulse = heartbeatPulse > 0.004 ? heartbeatPulse * Math.exp(-dt * 2.4) : 0;
     stampPulse = stampPulse > 0.004 ? stampPulse * Math.exp(-dt * 2.0) : 0;
     pressAlertPulse = pressAlertPulse > 0.004 ? pressAlertPulse * Math.exp(-dt * 1.6) : 0;
+    shutterBlinkPulse = shutterBlinkPulse > 0.01 ? shutterBlinkPulse * Math.exp(-dt * 12.0) : 0;
 
     for (let i = shards.length - 1; i >= 0; i -= 1) {
       const s = shards[i];
@@ -716,7 +776,7 @@ export function createAmbientCanvas(canvas) {
       if (s.life <= 0.02) shards.splice(i, 1);
     }
 
-    render();
+    render(dt);
     rafId = window.requestAnimationFrame(tick);
   }
 
@@ -765,9 +825,11 @@ export function createAmbientCanvas(canvas) {
       interrogation.smoothRead = interrogation.readPct;
       interrogation.smoothUrgency = interrogation.urgency;
       interrogation.smoothPress = interrogation.pressActive ? 1 : 0;
-      surprisePulse = caughtPulse = outsmartPulse = bluffPulse = heartbeatPulse = stampPulse = pressAlertPulse = 0;
+      interrogation.smoothExposure = interrogation.exposure;
+      interrogation.smoothLift = interrogation.screenLifted ? 1 : 0;
+      surprisePulse = caughtPulse = outsmartPulse = bluffPulse = heartbeatPulse = stampPulse = pressAlertPulse = shutterBlinkPulse = 0;
       shards.length = 0;
-      render();
+      render(0);
     } else {
       ensureLoop();
     }
@@ -779,7 +841,7 @@ export function createAmbientCanvas(canvas) {
   reducedMotionQuery?.addEventListener?.('change', handleReducedMotionChange);
 
   resize();
-  render();
+  render(0);
   ensureLoop();
 
   return {
@@ -797,7 +859,7 @@ export function createAmbientCanvas(canvas) {
       if (reducedMotion) {
         Object.assign(current, target);
         interrogation.smoothRead = interrogation.readPct;
-        render();
+        render(0);
       }
     },
     setAct(act) {
@@ -806,10 +868,10 @@ export function createAmbientCanvas(canvas) {
         current.anchorX = target.anchorX;
         current.anchorY = target.anchorY;
         current.presence = target.presence;
-        render();
+        render(0);
       }
     },
-    setInterrogationState({ readPct, urgency, pressActive } = {}) {
+    setInterrogationState({ readPct, urgency, pressActive, exposure, screenLifted } = {}) {
       if (readPct !== undefined) {
         const norm = Number(readPct) > 1 ? Number(readPct) / 100 : Number(readPct);
         interrogation.readPct = clamp01(norm, interrogation.readPct);
@@ -820,11 +882,19 @@ export function createAmbientCanvas(canvas) {
       if (pressActive !== undefined) {
         interrogation.pressActive = Boolean(pressActive);
       }
+      if (exposure !== undefined) {
+        interrogation.exposure = clamp01(exposure, interrogation.exposure);
+      }
+      if (screenLifted !== undefined) {
+        interrogation.screenLifted = Boolean(screenLifted);
+      }
       if (reducedMotion) {
         interrogation.smoothRead = interrogation.readPct;
         interrogation.smoothUrgency = interrogation.urgency;
         interrogation.smoothPress = interrogation.pressActive ? 1 : 0;
-        render();
+        interrogation.smoothExposure = interrogation.exposure;
+        interrogation.smoothLift = interrogation.screenLifted ? 1 : 0;
+        render(0);
       } else {
         ensureLoop();
       }
@@ -879,6 +949,21 @@ export function createAmbientCanvas(canvas) {
       if (reducedMotion) return;
       pressAlertPulse = 1.05;
       heartbeatPulse = Math.max(heartbeatPulse, 0.72);
+      ensureLoop();
+    },
+    triggerShutterBlink() {
+      if (reducedMotion) return;
+      shutterBlinkPulse = 1.0;
+      ensureLoop();
+    },
+    triggerScreenLift() {
+      interrogation.screenLifted = true;
+      if (reducedMotion) {
+        interrogation.smoothLift = 1;
+        render(0);
+        return;
+      }
+      stampPulse = Math.max(stampPulse, 0.75);
       ensureLoop();
     },
     resize,

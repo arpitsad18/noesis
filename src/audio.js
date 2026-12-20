@@ -81,8 +81,8 @@ export function createAudioEngine() {
       oscHarmonic.start();
       oscAir.start();
 
-      // Reusable 0.3s white noise buffer for tactile nib ticks, paper tears & ink snaps
-      const length = Math.max(1, Math.floor(ctx.sampleRate * 0.3));
+      // Reusable 0.35s white noise buffer for tactile nib ticks, paper tears & projector foley
+      const length = Math.max(1, Math.floor(ctx.sampleRate * 0.35));
       noiseBuffer = ctx.createBuffer(1, length, ctx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
       for (let i = 0; i < length; i += 1) {
@@ -439,6 +439,49 @@ export function createAudioEngine() {
     playTone({ freq: 440 + u * 260, endFreq: 260, type: 'sine', gain: vol * 0.55, attack: 0.001, duration: 0.018 });
   }
 
+  // --- Room Zero: Analog 35mm Slide-Projector Foley ---
+
+  function playSlideClack() {
+    if (!enabled) return;
+    // Classic Kodak Carousel mechanical dual-clunk ("clack-thchunk")
+    // 1. Advance arm clack
+    playNoise({ filterType: 'bandpass', freq: 1220, endFreq: 760, q: 2.1, gain: 0.052, attack: 0.002, duration: 0.028 });
+    playTone({ freq: 185, endFreq: 78, type: 'triangle', gain: 0.048, attack: 0.002, duration: 0.042, filterFreq: 420 });
+    // 2. Slide gravity drop + gate latch thchunk
+    playNoise({ filterType: 'bandpass', freq: 2050, endFreq: 980, q: 2.6, gain: 0.036, attack: 0.002, duration: 0.022, delay: 0.072 });
+    playTone({ freq: 108, endFreq: 46, type: 'sine', gain: 0.078, attack: 0.003, duration: 0.072, delay: 0.078, filterFreq: 290 });
+    playNoise({ filterType: 'lowpass', freq: 640, endFreq: 220, q: 1.0, gain: 0.046, attack: 0.002, duration: 0.045, delay: 0.08 });
+  }
+
+  function playShutterBlink() {
+    if (!enabled) return;
+    // Crisp short mechanical aperture snap
+    playNoise({ filterType: 'bandpass', freq: 2650, endFreq: 920, q: 2.9, gain: 0.034, attack: 0.001, duration: 0.019 });
+    playTone({ freq: 520, endFreq: 190, type: 'triangle', gain: 0.016, attack: 0.001, duration: 0.022, filterFreq: 1200 });
+  }
+
+  function playScreenRetract() {
+    if (!enabled) return;
+    // Spring-roller canvas zip rising upward into metal housing + slat rattle
+    playNoise({ filterType: 'bandpass', freq: 680, endFreq: 2150, q: 1.2, gain: 0.036, attack: 0.02, duration: 0.34, delay: 0 });
+    playNoise({ filterType: 'bandpass', freq: 1450, endFreq: 2650, q: 1.4, gain: 0.028, attack: 0.02, duration: 0.28, delay: 0.28 });
+    // Subtle spring ratchet clicks
+    for (let i = 0; i < 4; i += 1) {
+      playNoise({ filterType: 'bandpass', freq: 1950 + i * 240, q: 3.4, gain: 0.014, attack: 0.001, duration: 0.012, delay: 0.09 + i * 0.1 });
+    }
+    // Bottom slat catching gently against roller housing
+    playTone({ freq: 142, endFreq: 56, type: 'triangle', gain: 0.056, attack: 0.003, duration: 0.085, delay: 0.56, filterFreq: 380 });
+    playTone({ freq: 192, endFreq: 86, type: 'triangle', gain: 0.028, attack: 0.002, duration: 0.055, delay: 0.625, filterFreq: 520 });
+  }
+
+  function playBulbHumStart() {
+    if (!enabled) return;
+    // Brief non-looping warm filament/fan onset swell (fades cleanly out)
+    playNoise({ filterType: 'bandpass', freq: 340, endFreq: 520, q: 1.2, gain: 0.016, attack: 0.16, duration: 0.92 });
+    playTone({ freq: 118, endFreq: 120, type: 'sine', gain: 0.018, attack: 0.14, duration: 1.05, filterFreq: 260 });
+    playTone({ freq: 240, endFreq: 240, type: 'triangle', gain: 0.006, attack: 0.2, duration: 0.85, filterFreq: 420 });
+  }
+
   return {
     isEnabled,
     toggle,
@@ -462,5 +505,9 @@ export function createAudioEngine() {
     playPressAlert,
     playDossierStamp,
     playTimerTick,
+    playSlideClack,
+    playShutterBlink,
+    playScreenRetract,
+    playBulbHumStart,
   };
 }

@@ -8,14 +8,15 @@ Instead of asking a questionnaire how you *think* you behave, NOESIS puts you in
 
 ---
 
-## Room Zero — The Interrogation Desk
+## Room Zero — The Screening Room
 
-Before Cycle I begins, you can optionally sit across the table in **Room Zero** — a skippable, atmospheric opening interview designed to seed real Bayesian priors instead of starting from a blank slate:
+Before Cycle I begins, you can optionally step into **Room Zero** — a skippable, warm-obsidian screening room (*loosely inspired by darkened lecture-room cinema*) staged around a clickable 35mm slide projector that seeds real Bayesian priors instead of starting from a blank slate:
 
-- **5 Case Decks, 32 Unique Questions:** `midnight_witness`, `architect_bargain`, `the_alibi`, `velvet_mirror`, and `last_train` (6 questions per deck plus 2 wildcards). Each 6-question run draws unseen items and rotates decks, delivering **30/30 unique questions with zero repeats** across 5 consecutive replays.
-- **Timed Instinct Beats:** Every deck includes `7–9s` pressure-bar questions (`REFLEX` / `STEADY` / `GUARDED` / `FROZEN` tempo tags) where timing out counts as silence.
-- **Press-Probe Lie-Detector Interrupts:** Key answers trigger a dramatic follow-up challenge letting you **Stand by it** or **Revise answer**, updating consistency, reflection, and reactance priors accordingly.
-- **Cold Read Dossier:** Closes with a synthesized headline, 3 trait-anchored profile lines, rubber stamps, and an `openingBet` prediction that carries directly into Cycle I Turn 1 and is audited again inside the Act IV Monograph.
+- **Clickable 35mm Projector & Dust-Mote Beam:** Opens on a blank calibration slide inside a beaded silver-white pull-down screen. Slides advance with subtle aperture shutter blinks, analog carousel clicks, and a drifting tungsten projector beam.
+- **Dark Exposure Plate:** Every slide pairs the question with a stark matte-obsidian optical plate. Raising the **Lamp Exposure** dial brightens buried geometric arcs, compass ticks, and faint margin notes — triggering a quiet fourth-wall observation if you look too closely.
+- **5 Case Decks, 32 Unique Questions:** `midnight_witness`, `architect_bargain`, `the_alibi`, `velvet_mirror`, and `last_train` (6 questions per deck plus 2 wildcards). Each 6-question reel draws unseen items and rotates decks, delivering **30/30 unique questions with zero repeats** across 5 consecutive replays.
+- **Timed Instinct Beats & Press-Probe Interrupts:** Every reel includes `7–9s` burn-through filament questions (`REFLEX` / `STEADY` / `GUARDED` / `FROZEN` tempo tags) and dramatic spotlight follow-ups letting you **Stand by it** or **Revise answer**.
+- **Pull-to-Unveil Cold Read:** After Slide 06, pull the metallic screen ring upward to retract the screen and unveil your glowing parchment **Cold Read** dossier (`headline`, 3 trait-anchored profile lines, stamps, and `openingBet`) before stepping back out into warm cotton-paper daylight for Cycle I.
 - **Separate Erasable Replay Memory:** Seen question IDs and deck rotation persist locally under `noesis.intake.v1` (independent from active session state `noesis.state.v1`) and are wiped cleanly when you choose **Erase Local Mind**.
 
 ---
@@ -107,7 +108,7 @@ noesis/
 ├── src/
 │   ├── main.js              # App wiring, state loop, adaptive root CSS signals
 │   ├── storage.js           # Local persistence (noesis.state.v1 + noesis.intake.v1) + export
-│   ├── audio.js             # Optional muted-by-default Web Audio harmonic + foley synth
+│   ├── audio.js             # Optional muted-by-default Web Audio harmonic + projector foley
 │   ├── engine/              # Pure ES2022 headless core (zero DOM dependencies)
 │   │   ├── crypto.js        # Deterministic canonical SHA-256 commitment & verification
 │   │   ├── model.js         # 12-trait precision-weighted Bayesian belief model
@@ -118,8 +119,8 @@ noesis/
 │   │   ├── director.js      # Active-learning scheduler & Monograph synthesizer
 │   │   └── session.js       # Cycle orchestration, reveal proofs, Glass Box snapshot
 │   └── ui/
-│       ├── canvas.js        # DPR-scaled Lissajous compass & Interrogator gaze canvas
-│       ├── interrogation.js # Room Zero desk UI, countdown bar, press interrupt, Cold Read
+│       ├── canvas.js        # DPR-scaled Lissajous compass & projector beam canvas
+│       ├── interrogation.js # Screening Room 35mm projector UI, exposure dial, Cold Read
 │       ├── views.js         # Prologue, 7 interactive instruments, reveal transitions
 │       ├── glassbox.js      # Accessible local model inspector drawer
 │       └── monograph.js     # Act IV dossier, receipts, SVG posterior chart, print view

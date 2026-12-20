@@ -3893,6 +3893,746 @@ html[data-act="interrogation"] .observer-whisper {
   }
 }
 
+/* ============================================================================
+   Room Zero Screening Room — Analog 35mm Slide-Projector Layer
+   Original NOESIS warm-archival lecture-room cinema aesthetic: beaded
+   pull-down linen screen, tungsten spill, optical gate ticks, dark exposure
+   plate, and spring-roller behind-screen Cold Read reveal.
+   ============================================================================ */
+
+/* Warm slate-obsidian darkened lecture room for data-act="interrogation" */
+html[data-act="interrogation"] {
+  background-color: #0d0b09;
+  --paper: #efece4;
+  --paper-surface: #e6e2d8;
+  --paper-elevated: #f5f2eb;
+  --paper-inset: #dcd7cc;
+  --header-rule-tint: rgba(224, 212, 192, 0.1);
+}
+
+html[data-act="interrogation"] body {
+  background: linear-gradient(180deg, #0b0908 0%, #100d0b 58%, #13100d 100%);
+}
+
+/* Soft warm tungsten projector spill framing the silver-linen screen */
+html[data-act="interrogation"] body::after {
+  background:
+    radial-gradient(
+      ellipse 58% 49% at 50% 42%,
+      rgba(242, 232, 212, 0.14) 0%,
+      rgba(26, 22, 18, 0.28) 54%,
+      rgba(10, 8, 7, 0.94) 100%
+    );
+}
+
+html[data-act="interrogation"] #tension-vignette {
+  opacity: calc(0.26 + var(--tension) * 0.56);
+  background:
+    radial-gradient(
+      ellipse 64% 58% at 50% 44%,
+      transparent 34%,
+      rgba(10, 8, 7, calc(0.42 + var(--tension) * 0.24)) 80%,
+      rgba(7, 6, 5, calc(0.7 + var(--tension) * 0.2)) 100%
+    );
+}
+
+/* Nearly invisible darkened auditorium header */
+html[data-act="interrogation"] #app-header {
+  background: rgba(13, 11, 9, 0.74);
+  border-bottom-color: rgba(224, 212, 192, 0.1);
+  color: #dcd4c6;
+}
+
+html[data-act="interrogation"] .brand-home,
+html[data-act="interrogation"] .brand-wordmark {
+  color: #d8d2c6;
+}
+
+html[data-act="interrogation"] .brand-edition {
+  color: #8f8a80;
+  border-left-color: rgba(216, 210, 198, 0.16);
+}
+
+html[data-act="interrogation"] #cycle-indicator,
+html[data-act="interrogation"] .cycle-indicator {
+  color: #aaa397;
+}
+
+html[data-act="interrogation"] .header-btn {
+  background: rgba(239, 236, 228, 0.05);
+  border-color: rgba(216, 210, 198, 0.18);
+  color: #cfc9bd;
+}
+
+html[data-act="interrogation"] .header-btn:hover {
+  background: rgba(239, 236, 228, 0.14);
+  border-color: #d8d2c6;
+  color: #f3efe6;
+}
+
+/* Compact vertical padding so roller + screen + pull-ring fit 1280x712 */
+html[data-act="interrogation"] #app-main {
+  max-width: 60rem;
+  padding: 0.5rem clamp(0.9rem, 2.5vw, 1.75rem) 0.9rem;
+}
+
+/* Auditorium Stage */
+.projector-room {
+  position: relative;
+  width: 100%;
+  max-width: 56rem;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.38rem;
+}
+
+.projector-assembly {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Matte Metal Ceiling / Wall Roller Housing */
+.projector-roller {
+  position: relative;
+  z-index: 6;
+  width: calc(100% + 2rem);
+  max-width: 100vw;
+  height: 18px;
+  border-radius: 3px 3px 2px 2px;
+  background: linear-gradient(180deg, #343439 0%, #1c1c20 44%, #0d0d10 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid #050506;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.projector-roller::before,
+.projector-roller::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 10px;
+  background: linear-gradient(180deg, #4b4a4e 0%, #202024 55%, #111113 100%);
+  border-radius: 2px;
+}
+
+.projector-roller::before {
+  left: -4px;
+}
+
+.projector-roller::after {
+  right: -4px;
+}
+
+.projector-screen-wrap {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Bright Warm Silver-Beaded Pull-Down Screen */
+.projector-screen-frame {
+  position: relative;
+  width: 100%;
+  background-color: #efece4;
+  background-image:
+    radial-gradient(ellipse 92% 84% at 50% 42%, rgba(252, 250, 244, 0.92) 0%, rgba(235, 231, 222, 0.96) 72%, rgba(212, 207, 196, 0.98) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6' viewBox='0 0 6 6'%3E%3Ccircle cx='1.5' cy='1.5' r='0.55' fill='%23171614' opacity='0.045'/%3E%3Ccircle cx='4.5' cy='4.5' r='0.55' fill='%23171614' opacity='0.04'/%3E%3C/svg%3E");
+  background-repeat: no-repeat, repeat;
+  color: var(--ink);
+  border-left: 4px solid #161619;
+  border-right: 4px solid #161619;
+  box-shadow:
+    inset 0 10px 28px rgba(0, 0, 0, 0.2),
+    inset 0 0 48px rgba(23, 22, 20, 0.1),
+    0 0 68px rgba(239, 236, 228, 0.12),
+    0 18px 46px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transform-origin: top center;
+  transition:
+    filter 160ms var(--ease-crisp),
+    transform 680ms cubic-bezier(0.32, 0.04, 0.22, 1),
+    opacity 580ms ease-in;
+}
+
+/* Faint inner 35mm projector gate edge framing */
+.projector-screen-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(23, 22, 20, 0.11);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.projector-screen-frame.is-clickable {
+  cursor: pointer;
+}
+
+.projector-screen-frame.is-clickable:hover {
+  filter: brightness(1.028);
+}
+
+.projector-screen-frame.is-retracting {
+  transform: translateY(-96%) scaleY(0.12);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.projector-screen-frame.is-retracted {
+  transform: translateY(-104%) scaleY(0.04);
+  opacity: 0;
+  max-height: 0;
+  pointer-events: none;
+}
+
+/* Organic subtle 24fps projector bulb breath */
+.projector-flicker {
+  animation: bulbFlicker 4.7s steps(12, end) infinite;
+}
+
+/* Crisp Black Shutter-Blink Flash */
+.projector-shutter {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: #060608;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.projector-shutter.is-blinking {
+  animation: shutterBlink 155ms linear both;
+}
+
+/* Weighted Bottom Metal Slat & Pull-Cord / Ring */
+.projector-bottom-slat {
+  width: 100%;
+  height: 11px;
+  background: linear-gradient(180deg, #323237 0%, #19191d 55%, #0c0c0f 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.72);
+  transition: transform 680ms cubic-bezier(0.32, 0.04, 0.22, 1), opacity 400ms ease-in;
+}
+
+.projector-pull-cord {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  transform-origin: top center;
+  transition: opacity 320ms var(--ease-crisp);
+}
+
+.projector-pull-cord::before {
+  content: "";
+  display: block;
+  width: 2px;
+  height: 1.25rem;
+  background: linear-gradient(180deg, #a6a095 0%, #6d685f 100%);
+}
+
+.pull-ring {
+  position: relative;
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 50%;
+  border: 2.5px solid #aba499;
+  background: rgba(12, 12, 14, 0.75);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 12px rgba(0, 0, 0, 0.65);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    border-color var(--dur-fast) var(--ease-crisp),
+    transform var(--dur-fast) var(--ease-crisp),
+    box-shadow var(--dur-mid) var(--ease-archival);
+}
+
+/* Expand interactive hit area to >= 44px without inflating visual ring */
+.pull-ring::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+}
+
+.pull-ring::after {
+  content: "";
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 50%;
+  border: 1px solid rgba(216, 210, 198, 0.35);
+}
+
+.pull-ring:hover {
+  border-color: #f4efe4;
+  transform: translateY(3px);
+}
+
+.pull-ring.is-ready,
+.projector-pull-cord.is-ready .pull-ring {
+  border-color: #f4efe4;
+  box-shadow: 0 0 0 4px rgba(244, 239, 228, 0.14), 0 0 18px rgba(244, 239, 228, 0.28);
+  animation: cordSway 2.6s ease-in-out infinite;
+}
+
+.pull-label {
+  margin-top: 0.42rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #a8a196;
+  text-align: center;
+}
+
+.projector-pull-cord.is-ready .pull-label,
+.pull-label.is-ready {
+  color: #f3ede0;
+}
+
+/* Compact Telemetry Bar Integrated as Top Projector Gate */
+.projector-room .desk-case-bar {
+  width: 100%;
+  padding: 0.4rem 1.1rem;
+  background: rgba(16, 15, 18, 0.94);
+  border: none;
+  border-bottom: 1px solid rgba(23, 22, 20, 0.35);
+  border-radius: 0;
+  font-size: 0.62rem;
+  letter-spacing: 0.13em;
+}
+
+/* Projected Slide Body — Above-the-Fold Split Layout */
+.slide-stage {
+  position: relative;
+  z-index: 2;
+  padding: 0.95rem 1.3rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.78rem;
+}
+
+.slide-split {
+  display: grid;
+  grid-template-columns: 12.25rem minmax(0, 1fr);
+  align-items: center;
+  gap: 1.2rem 1.4rem;
+}
+
+.slide-intro-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.72rem;
+  padding: 1rem 1.25rem 1.05rem;
+  min-height: 0;
+}
+
+.slide-intro-gate .slide-plate {
+  width: min(23.5rem, 72vw);
+  max-height: clamp(160px, 28vh, 225px);
+  aspect-ratio: 16 / 10;
+  margin: 0 auto;
+}
+
+.slide-intro-line {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(1.38rem, 2.5vw, 1.78rem);
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.slide-intro-cue {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--vermilion-ink);
+}
+
+/* Stark Matte Obsidian Exposure / Pareidolia Plate */
+.slide-plate {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: #0a0a0c;
+  border: 2px solid #262428;
+  box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.9), 0 4px 12px rgba(23, 22, 20, 0.16);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.slide-plate canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.slide-plate-note {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0.65rem 0.45rem 0.3rem;
+  background: linear-gradient(180deg, rgba(10, 10, 12, 0) 0%, rgba(10, 10, 12, 0.84) 48%, rgba(10, 10, 12, 0.96) 100%);
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  line-height: 1.25;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(239, 236, 228, 0.84);
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Minimal Darkroom Lamp Exposure Control tucked below screen edge */
+.exposure-bar,
+.exposure-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0.85rem;
+  width: min(26rem, 100%);
+  margin: 0.05rem auto 0;
+  padding: 0.22rem 0.85rem;
+  background: rgba(16, 15, 18, 0.86);
+  border: 1px solid rgba(216, 210, 198, 0.14);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 0.61rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #b8b1a5;
+}
+
+.exposure-value {
+  min-width: 2.6rem;
+  text-align: right;
+  color: #ebe6dc;
+  font-variant-numeric: tabular-nums;
+}
+
+.exposure-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 8rem;
+  min-width: 6.5rem;
+  height: 36px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.exposure-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(90deg, rgba(216, 210, 198, 0.22), rgba(200, 75, 49, 0.85));
+}
+
+.exposure-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: #f2ede3;
+  border: 1.5px solid #171614;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  transition: transform var(--dur-fast) var(--ease-crisp), background-color var(--dur-fast) var(--ease-crisp);
+}
+
+.exposure-slider::-webkit-slider-thumb:hover {
+  background: #ffffff;
+  transform: scale(1.16);
+}
+
+.exposure-slider::-moz-range-track {
+  height: 2px;
+  background: linear-gradient(90deg, rgba(216, 210, 198, 0.22), rgba(200, 75, 49, 0.85));
+}
+
+.exposure-slider::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #f2ede3;
+  border: 1.5px solid #171614;
+}
+
+/* Projected Prompt & Compact Options inside Screen */
+.projector-room .interrogator-strip {
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.projector-room .interrogator-strip::before {
+  display: none;
+}
+
+.projector-room .interrogator-label {
+  margin-bottom: 0.42rem;
+  font-size: 0.62rem;
+}
+
+.projector-room .interrogator-prompt {
+  font-size: clamp(1.38rem, 2.7vw, 1.92rem);
+  line-height: 1.18;
+}
+
+.projector-room .interrogator-sub {
+  margin-top: 0.48rem;
+  font-size: clamp(0.95rem, 1.6vw, 1.05rem);
+  line-height: 1.38;
+}
+
+.projector-room .pressure-bar-wrap {
+  margin-top: 0.85rem;
+  height: 3px;
+}
+
+.projector-room .interrogation-options {
+  gap: 0.72rem;
+}
+
+.projector-room .int-option {
+  min-height: 6.15rem;
+  padding: 0.85rem 0.95rem 0.78rem;
+  background: rgba(252, 250, 245, 0.82);
+  border: 1px solid rgba(23, 22, 20, 0.24);
+  border-left: 3px solid rgba(23, 22, 20, 0.52);
+  box-shadow: none;
+}
+
+.projector-room .int-option:hover:not(:disabled),
+.projector-room .int-option.is-hovered {
+  background: #ffffff;
+  border-color: var(--ink);
+  border-left-color: var(--vermilion);
+}
+
+.projector-room .int-option-key {
+  margin-bottom: 0.48rem;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  font-size: 0.62rem;
+}
+
+.projector-room .int-option-label {
+  font-size: 1.08rem;
+  line-height: 1.16;
+}
+
+.projector-room .int-option-sub {
+  margin-top: 0.3rem;
+  font-size: 0.79rem;
+  line-height: 1.35;
+}
+
+.projector-room .interrogator-reaction {
+  padding: 0.82rem 1rem;
+  font-size: 1.08rem;
+  box-shadow: none;
+  background: rgba(252, 250, 245, 0.9);
+}
+
+/* Narrow Spotlight Press Interruption inside the Screen */
+.projector-room .press-interrupt-panel {
+  position: relative;
+  z-index: 25;
+  padding: 1.25rem 1.35rem;
+  box-shadow: 0 0 0 9999px rgba(6, 6, 8, 0.62), 0 16px 42px rgba(0, 0, 0, 0.58);
+}
+
+/* Subtle Ink-Punch Stamp Margin along Bottom Slat */
+.projector-room .dossier-tray {
+  width: 100%;
+  min-height: 1.9rem;
+  padding: 0.36rem 1.1rem;
+  gap: 0.45rem 0.58rem;
+  background: rgba(23, 22, 20, 0.055);
+  border: none;
+  border-top: 1px dashed rgba(23, 22, 20, 0.22);
+  border-radius: 0;
+}
+
+.projector-room .dossier-stamp {
+  padding: 0.14rem 0.46rem;
+  font-size: 0.58rem;
+}
+
+/* Behind-the-Screen Dark Wall & Optical Calibration Aperture */
+.behind-screen-wall {
+  position: relative;
+  width: 100%;
+  padding: 0.78rem 0.75rem 0.95rem;
+  background: radial-gradient(ellipse 74% 64% at 50% 45%, #1c1814 0%, #100d0b 68%, #0b0908 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.wall-eyes-glint {
+  position: relative;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0.05rem auto 0;
+  border-radius: 50%;
+  border: 1px solid rgba(232, 222, 202, 0.34);
+  box-shadow:
+    inset 0 0 0 7px rgba(232, 222, 202, 0.04),
+    0 0 20px rgba(232, 222, 202, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  animation: eyesAppear 1s ease-out both;
+}
+
+.wall-eyes-glint::before {
+  content: "";
+  position: absolute;
+  width: 3.7rem;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(232, 222, 202, 0.42), transparent);
+}
+
+.wall-eyes-glint::after {
+  content: "";
+  position: absolute;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: rgba(244, 236, 218, 0.85);
+  box-shadow: 0 0 0 4px rgba(200, 75, 49, 0.14), 0 0 11px rgba(244, 236, 218, 0.32);
+}
+
+.behind-screen-wall .cold-read-dossier {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1.15rem 1.85rem 1.1rem;
+  box-shadow: 0 0 85px rgba(242, 232, 212, 0.15), 0 24px 64px rgba(0, 0, 0, 0.82);
+}
+
+.behind-screen-wall .cold-read-top {
+  padding-bottom: 0.5rem;
+}
+
+.behind-screen-wall .cold-read-headline {
+  margin-top: 0.65rem;
+  font-size: clamp(1.8rem, 3.8vw, 2.38rem);
+  line-height: 1.06;
+}
+
+.behind-screen-wall .cold-read-lines {
+  margin-top: 0.72rem;
+  gap: 0.42rem;
+}
+
+.behind-screen-wall .cold-read-lines li {
+  font-size: 0.9rem;
+  line-height: 1.44;
+}
+
+.behind-screen-wall .cold-read-bet {
+  margin-top: 0.78rem;
+  padding: 0.62rem 0.95rem;
+  font-size: 1.02rem;
+  line-height: 1.38;
+}
+
+.behind-screen-wall .cold-read-stamps {
+  margin-top: 0.68rem;
+  gap: 0.4rem 0.55rem;
+}
+
+.behind-screen-wall .cold-read-actions {
+  margin-top: 0.9rem;
+  padding-top: 0.8rem;
+  gap: 0.65rem;
+}
+
+.projector-room .interrogation-skip {
+  color: #9e978b;
+  text-decoration-color: rgba(158, 151, 139, 0.35);
+}
+
+.projector-room .interrogation-skip:hover {
+  color: #f3ede0;
+  text-decoration-color: #f3ede0;
+}
+
+/* Desktop wide-wing dock so #observer-whisper never overlaps centered controls */
+@media (min-width: 1080px) {
+  #observer-whisper,
+  .observer-whisper {
+    left: auto;
+    right: 1.25rem;
+    bottom: 1rem;
+    width: auto;
+    max-width: 320px;
+    text-align: left;
+    transform: translateY(8px);
+  }
+
+  #observer-whisper.is-visible:not(:empty),
+  .observer-whisper.is-visible:not(:empty) {
+    transform: translateY(0);
+  }
+}
+
+/* Screening Room Keyframes */
+@keyframes bulbFlicker {
+  0%, 100% { opacity: 1; filter: brightness(1); }
+  12% { opacity: 0.985; filter: brightness(0.99); }
+  25% { opacity: 0.97; filter: brightness(0.975); }
+  37% { opacity: 1; filter: brightness(1.005); }
+  54% { opacity: 0.98; filter: brightness(0.985); }
+  69% { opacity: 0.968; filter: brightness(0.97); }
+  84% { opacity: 0.995; filter: brightness(1); }
+}
+
+@keyframes shutterBlink {
+  0% { opacity: 0; }
+  22% { opacity: 0.96; }
+  58% { opacity: 0.96; }
+  100% { opacity: 0; }
+}
+
+@keyframes cordSway {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(2px) rotate(1.8deg); }
+  75% { transform: translateY(1px) rotate(-1.8deg); }
+}
+
+@keyframes eyesAppear {
+  0% { opacity: 0; transform: scale(0.8); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
 /* ----------------------------------------------------------------------------
    Responsive Adaptation
    ---------------------------------------------------------------------------- */
@@ -4116,6 +4856,49 @@ html[data-act="interrogation"] .observer-whisper {
     padding: 1.2rem 1.05rem;
   }
 
+  .projector-room .interrogator-strip {
+    padding: 0;
+  }
+
+  .projector-roller {
+    width: 100%;
+  }
+
+  .projector-roller::before,
+  .projector-roller::after {
+    display: none;
+  }
+
+  .slide-stage {
+    padding: 0.9rem 0.85rem 0.85rem;
+    gap: 0.72rem;
+  }
+
+  .slide-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+  }
+
+  .slide-split .slide-plate {
+    width: min(10.5rem, 56vw);
+    margin: 0 auto;
+  }
+
+  .projector-room .int-option {
+    min-height: 4.9rem;
+    padding: 0.78rem 0.88rem;
+  }
+
+  .exposure-bar,
+  .exposure-control {
+    width: 100%;
+    padding: 0.36rem 0.68rem;
+  }
+
+  .behind-screen-wall {
+    padding: 1.1rem 0.25rem 1.4rem;
+  }
+
   .glassbox-panel {
     width: 100vw;
     border-left: none;
@@ -4148,6 +4931,11 @@ html[data-act="interrogation"] .observer-whisper {
   .dossier-stamp,
   .rec-dot,
   .pressure-bar-fill.is-urgent,
+  .projector-flicker,
+  .projector-shutter.is-blinking,
+  .pull-ring.is-ready,
+  .projector-pull-cord.is-ready .pull-ring,
+  .wall-eyes-glint,
   #tension-vignette,
   .aperture-stage.is-danger .aperture-canvas {
     transform: none !important;
@@ -4199,12 +4987,24 @@ html[data-act="interrogation"] .observer-whisper {
   .wax-seal,
   .reveal-pulse-ring,
   .desk-case-bar,
+  .projector-roller,
+  .projector-bottom-slat,
+  .projector-pull-cord,
+  .projector-shutter,
+  .exposure-bar,
+  .exposure-control,
+  .wall-eyes-glint,
   .interrogation-skip,
   .cold-read-actions,
   .skip-link,
   .monograph-actions,
   .reveal-actions {
     display: none !important;
+  }
+
+  .behind-screen-wall {
+    background: #ffffff !important;
+    padding: 0 !important;
   }
 
   #app-main {
