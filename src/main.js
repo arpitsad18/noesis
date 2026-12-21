@@ -11,6 +11,12 @@
 
 import { createAudioEngine } from './audio.js';
 import {
+  actOnDoor,
+  createEscapeRun,
+  getEscapeSnapshot,
+  toggleFeint,
+} from './engine/escape.js';
+import {
   advanceEncounter,
   completeInterrogation,
   createSession,
@@ -35,16 +41,20 @@ import {
   submitResponse,
 } from './engine/session.js';
 import {
+  clearActOneStats,
   clearInterrogationMemory,
   clearState,
   exportJson,
   getStorageInfo,
+  loadActOneStats,
   loadInterrogationMemory,
   loadState,
+  recordActOneResult,
   saveInterrogationMemory,
   saveState,
 } from './storage.js';
 import { createAmbientCanvas } from './ui/canvas.js';
+import { renderEscapeAct } from './ui/escape.js';
 import { createGlassBox } from './ui/glassbox.js';
 import { renderColdRead, renderInterrogation } from './ui/interrogation.js';
 import { renderMonograph } from './ui/monograph.js';
@@ -98,6 +108,8 @@ function hasSavedProgress() {
 }
 
 let showingPrologue = true;
+let escapeActive = false;
+let escapeGame = null;
 let visitedGlassBoxThisTurn = false;
 let freshRevealPending = false;
 let freshColdReadPending = false;
@@ -321,6 +333,19 @@ function syncAtmosphere(overrideAct = null) {
   if (DOM.cycleIndicator) {
     if (act === 'prologue') {
       DOM.cycleIndicator.textContent = 'Prologue';
+    } else if (act === 'escape') {
+      if (escapeGame && escapeGame.status !== 'playing') {
+        DOM.cycleIndicator.textContent =
+          escapeGame.ending === 'booth_cracked'
+            ? 'ACT I · BOOTH CRACKED'
+            : escapeGame.status === 'won'
+              ? 'ACT I · ESCAPED'
+              : 'ACT I · SEALED IN';
+      } else if (escapeGame) {
+        DOM.cycleIndicator.textContent = `ACT I · HALL 0${Math.min(escapeGame.totalHalls, escapeGame.hallIndex + 1)}/0${escapeGame.totalHalls}`;
+      } else {
+        DOM.cycleIndicator.textContent = 'ACT I · HOLD THE BEAM';
+      }
     } else if (act === 'interrogation') {
       const ist = getInterrogationState(session);
       if (ist?.coldRead) {
@@ -339,7 +364,7 @@ function syncAtmosphere(overrideAct = null) {
     }
   }
 
-  updateTugBar(act !== 'prologue' && act !== 'interrogation');
+  updateTugBar(act !== 'prologue' && act !== 'interrogation' && act !== 'escape');
 }
 
 function destroyActiveView() {
@@ -427,6 +452,8 @@ function beginFreshInterrogation(prologueSignal = null) {
   reelIntroShown = false;
   reelExposure = 0.08;
   reelExposurePeeked = false;
+  escapeActive = false;
+  escapeGame = null;
   showingPrologue = false;
 
   if (prologueSignal) {
@@ -444,19 +471,160 @@ function beginFreshInterrogation(prologueSignal = null) {
   showCurrentStage();
 }
 
+function startEscapeAct({ seed } = {}) {
+  renderToken += 1;
+  showingPrologue = false;
+  escapeActive = true;
+  clearIdleTimers();
+  clearWhisper();
+  destroyActiveView();
+
+  const stats = loadActOneStats();
+  escapeGame = createEscapeRun({ seed, bestScore: stats.bestScore });
+  syncAtmosphere('escape');
+  ambientCanvas.setInterrogationState({
+    readPct: 20,
+    urgency: 0,
+    pressActive: false,
+    exposure: 0.28,
+    screenLifted: false,
+  });
+  (audio.playBulbHumStart || audio.playDeskLampOn)?.();
+
+  const handleOutcomeFeedback = (ev, nextSnap) => {
+    const loadPct = Math.min(100, 18 + nextSnap.backfires * 28 + (nextSnap.hitsTaken * 10));
+    ambientCanvas.setInterrogationState({
+      readPct: loadPct,
+      urgency: nextSnap.frames <= 4 ? 0.85 : nextSnap.fuses === 1 ? 0.7 : 0,
+      pressActive: nextSnap.feintArmed || ev?.type === 'blocked',
+      exposure: ev?.type === 'baited' ? 0.72 : 0.28,
+      screenLifted: nextSnap.ending === 'booth_cracked',
+    });
+
+    if (ev?.type === 'blocked') {
+      audio.playBoltSlam?.();
+      ambientCanvas.triggerCaught();
+    } else if (ev?.type === 'baited') {
+      audio.playBaited?.();
+      ambientCanvas.triggerOutsmart();
+    } else if (ev?.type === 'feint_missed') {
+      audio.playBoltSlam?.();
+      ambientCanvas.triggerShutterBlink?.();
+    } else if (ev?.type === 'clear') {
+      audio.playDoorClear?.();
+      ambientCanvas.triggerShutterBlink?.();
+    }
+
+    if (nextSnap.status !== 'playing') {
+      recordActOneResult({
+        score: nextSnap.score,
+        won: nextSnap.status === 'won',
+        cracked: nextSnap.ending === 'booth_cracked',
+      });
+      if (nextSnap.ending === 'booth_cracked') {
+        audio.playBreakerCrack?.();
+        ambientCanvas.triggerScreenLift?.();
+      } else if (nextSnap.status === 'won') {
+        audio.playEscapeWin?.();
+      }
+    }
+    syncAtmosphere('escape');
+  };
+
+  currentViewDestroy = renderEscapeAct(DOM.main, getEscapeSnapshot(escapeGame), {
+    onDoorAction(door) {
+      if (!escapeGame) return null;
+      const res = actOnDoor(escapeGame, door);
+      if (!res.ok) return null;
+      handleOutcomeFeedback(res.event, res.state);
+      return res.state;
+    },
+    onToggleFeint() {
+      if (!escapeGame) return null;
+      const t = toggleFeint(escapeGame);
+      const nextSnap = getEscapeSnapshot(escapeGame);
+      if (t.ok && t.armed) {
+        audio.playFeintArm?.();
+      }
+      ambientCanvas.setInterrogationState({
+        pressActive: Boolean(nextSnap.feintArmed),
+        exposure: nextSnap.feintArmed ? 0.56 : 0.28,
+      });
+      return nextSnap;
+    },
+    onReplayFresh() {
+      const latest = loadActOneStats();
+      escapeGame = createEscapeRun({ bestScore: latest.bestScore });
+      audio.playSlideClack?.();
+      ambientCanvas.setInterrogationState({
+        readPct: 20,
+        urgency: 0,
+        pressActive: false,
+        exposure: 0.28,
+        screenLifted: false,
+      });
+      ambientCanvas.triggerShutterBlink?.();
+      syncAtmosphere('escape');
+      return getEscapeSnapshot(escapeGame);
+    },
+    onReplaySame() {
+      const prevSeed = escapeGame?.seed;
+      const latest = loadActOneStats();
+      escapeGame = createEscapeRun({ seed: prevSeed, bestScore: latest.bestScore });
+      audio.playSlideClack?.();
+      ambientCanvas.setInterrogationState({
+        readPct: 20,
+        urgency: 0,
+        pressActive: false,
+        exposure: 0.28,
+        screenLifted: false,
+      });
+      ambientCanvas.triggerShutterBlink?.();
+      syncAtmosphere('escape');
+      return getEscapeSnapshot(escapeGame);
+    },
+    onOpenRoomZero() {
+      beginFreshInterrogation();
+    },
+    async onOpenDuel() {
+      escapeActive = false;
+      escapeGame = null;
+      resetSession(session);
+      clearState();
+      skipInterrogation(session);
+      persist();
+      await showCurrentStage();
+    },
+    onCardFocus(xNorm, yNorm) {
+      ambientCanvas.setFocusTarget(xNorm, yNorm);
+    },
+    onCardBlur() {
+      ambientCanvas.clearFocusTarget();
+    },
+  });
+
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
 function showPrologueView() {
   renderToken += 1;
   showingPrologue = true;
+  escapeActive = false;
   clearWhisper();
   destroyActiveView();
   syncAtmosphere('prologue');
   const hasSaved = hasSavedProgress();
+  const actStats = loadActOneStats();
   hasMeaningfulSavedState = hasSaved;
   currentViewDestroy = renderPrologue(DOM.main, {
     hasSaved,
     savedSummary: hasSaved ? getSavedSummary() : null,
     audioEnabled: audio.isEnabled(),
+    bestScore: actStats.bestScore,
     onToggleAudio: toggleAudioFromAnywhere,
+    onPlayActOne() {
+      startEscapeAct();
+    },
     onStart(prologueSignal) {
       try {
         beginFreshInterrogation(prologueSignal);
@@ -466,6 +634,8 @@ function showPrologueView() {
     },
     async onSkipToDuel(prologueSignal) {
       try {
+        escapeActive = false;
+        escapeGame = null;
         resetSession(session);
         clearState();
         lastPlayerScore = 0;
@@ -487,6 +657,8 @@ function showPrologueView() {
     },
     async onResume() {
       try {
+        escapeActive = false;
+        escapeGame = null;
         showingPrologue = false;
         freshRevealPending = false;
         freshColdReadPending = false;
@@ -886,7 +1058,7 @@ function openGlassBoxPanel() {
   glassBox.open(snapshot, getStorageInfo());
   DOM.glassboxToggle?.setAttribute('aria-expanded', 'true');
   DOM.glassboxToggle?.classList.add('is-active');
-  if (!showingPrologue && session.act !== 'monograph') {
+  if (!showingPrologue && !escapeActive && session.act !== 'monograph') {
     whisper('Peeking inside my notebook. Fair move — I noted that.', { force: true });
   }
 }
@@ -901,9 +1073,12 @@ function handleEraseAll() {
   }
   hiddenAt = null;
   savedInitial = null;
+  escapeActive = false;
+  escapeGame = null;
   resetSession(session);
   clearState();
   clearInterrogationMemory();
+  clearActOneStats();
   hasMeaningfulSavedState = false;
   visitedGlassBoxThisTurn = false;
   freshRevealPending = false;
@@ -918,7 +1093,7 @@ function handleEraseAll() {
   copyWhispered = false;
   glassBox.close();
   showPrologueView();
-  showToast('Local mind, replay memory, and history wiped clean.', 'success');
+  showToast('Local mind, replay memory, Act I record, and history wiped clean.', 'success');
 }
 
 // Header controls
@@ -942,7 +1117,7 @@ document.addEventListener('visibilitychange', () => {
   } else if (hiddenAt !== null) {
     const awaySec = Math.round((Date.now() - hiddenAt) / 1000);
     hiddenAt = null;
-    if (awaySec >= 2 && !showingPrologue && session.act !== 'monograph') {
+    if (awaySec >= 2 && !showingPrologue && !escapeActive && session.act !== 'monograph') {
       whisper(
         session.act === 'interrogation'
           ? `Stepped away for ${awaySec}s. The tape kept rolling.`
@@ -954,7 +1129,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('resize', () => {
-  if (showingPrologue || session.act === 'monograph' || resizeWhispered) return;
+  if (showingPrologue || escapeActive || session.act === 'monograph' || resizeWhispered) return;
   if (resizeTimer !== null) window.clearTimeout(resizeTimer);
   resizeTimer = window.setTimeout(() => {
     resizeWhispered = true;
@@ -967,7 +1142,7 @@ window.addEventListener('resize', () => {
 }, { passive: true });
 
 document.addEventListener('copy', () => {
-  if (showingPrologue || copyWhispered) return;
+  if (showingPrologue || escapeActive || copyWhispered) return;
   copyWhispered = true;
   whisper('Inspecting the phrasing? Smart.');
 });

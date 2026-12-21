@@ -152,7 +152,7 @@ export function createAmbientCanvas(canvas) {
   function updateAnchorForAct(act) {
     currentAct = act || 'prologue';
     const wide = width >= 960;
-    if (currentAct !== 'interrogation') {
+    if (currentAct !== 'interrogation' && currentAct !== 'escape') {
       interrogation.screenLifted = false;
     }
     switch (currentAct) {
@@ -162,6 +162,7 @@ export function createAmbientCanvas(canvas) {
         target.presence = 1.05;
         break;
       case 'interrogation':
+      case 'escape':
         target.anchorX = 0.5;
         target.anchorY = 0.36;
         target.presence = 1.0;
@@ -701,7 +702,7 @@ export function createAmbientCanvas(canvas) {
   function render(dt = 0) {
     ctx.clearRect(0, 0, width, height);
 
-    if (currentAct === 'interrogation') {
+    if (currentAct === 'interrogation' || currentAct === 'escape') {
       drawScreeningRoom(dt);
       return;
     }

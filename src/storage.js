@@ -253,6 +253,73 @@ export function clearInterrogationMemory() {
   return { ok: true, backend: 'memory' };
 }
 
+const ACT1_STORAGE_KEY = 'noesis.act1.v1';
+let memoryActOneBest = 0;
+
+/**
+ * Load persisted Act I high score / record stats (`noesis.act1.v1`).
+ * @returns {{ bestScore: number, wins: number, losses: number, cracks: number }}
+ */
+export function loadActOneStats() {
+  const empty = { bestScore: memoryActOneBest, wins: 0, losses: 0, cracks: 0 };
+  const store = getLocalStorageSafe();
+  if (!store) return empty;
+  try {
+    const raw = store.getItem(ACT1_STORAGE_KEY);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw);
+    const bestScore = Math.max(0, Math.floor(Number(parsed?.bestScore) || 0));
+    memoryActOneBest = bestScore;
+    return {
+      bestScore,
+      wins: Math.max(0, Math.floor(Number(parsed?.wins) || 0)),
+      losses: Math.max(0, Math.floor(Number(parsed?.losses) || 0)),
+      cracks: Math.max(0, Math.floor(Number(parsed?.cracks) || 0)),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+/**
+ * Record a completed Act I run locally under `noesis.act1.v1`.
+ * @param {{ score: number, won: boolean, cracked: boolean }} result
+ */
+export function recordActOneResult({ score = 0, won = false, cracked = false } = {}) {
+  const prev = loadActOneStats();
+  const next = {
+    bestScore: Math.max(prev.bestScore, Math.max(0, Math.floor(Number(score) || 0))),
+    wins: prev.wins + (won ? 1 : 0),
+    losses: prev.losses + (!won ? 1 : 0),
+    cracks: prev.cracks + (cracked ? 1 : 0),
+  };
+  memoryActOneBest = next.bestScore;
+  const store = getLocalStorageSafe();
+  if (store) {
+    try {
+      store.setItem(ACT1_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore quota failures cleanly.
+    }
+  }
+  return next;
+}
+
+/**
+ * Clear persisted Act I escape records (`noesis.act1.v1`).
+ */
+export function clearActOneStats() {
+  memoryActOneBest = 0;
+  const store = getLocalStorageSafe();
+  if (store) {
+    try {
+      store.removeItem(ACT1_STORAGE_KEY);
+    } catch {
+      // Ignore storage failures cleanly.
+    }
+  }
+}
+
 /**
  * Trigger a client-side JSON file download with no server involvement.
  * @param {unknown} data

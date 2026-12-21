@@ -482,6 +482,52 @@ export function createAudioEngine() {
     playTone({ freq: 240, endFreq: 240, type: 'triangle', gain: 0.006, attack: 0.2, duration: 0.85, filterFreq: 420 });
   }
 
+  function playBoltSlam() {
+    if (!enabled) return;
+    // Heavy iron shutter bolt slamming down + filament rattle
+    playTone({ freq: 148, endFreq: 38, type: 'sawtooth', gain: 0.11, attack: 0.002, duration: 0.18, filterFreq: 480 });
+    playNoise({ filterType: 'bandpass', freq: 920, endFreq: 320, q: 1.6, gain: 0.08, attack: 0.002, duration: 0.16 });
+    playTone({ freq: 62, endFreq: 29, type: 'sine', gain: 0.12, attack: 0.003, duration: 0.28, filterFreq: 220 });
+  }
+
+  function playDoorClear() {
+    if (!enabled) return;
+    // Quick brass latch release + forward room whoosh
+    playTone({ freq: 240, endFreq: 360, type: 'triangle', gain: 0.055, attack: 0.004, duration: 0.12, filterFreq: 1400 });
+    playNoise({ filterType: 'bandpass', freq: 650, endFreq: 1350, q: 1.4, gain: 0.025, attack: 0.01, duration: 0.15 });
+  }
+
+  function playFeintArm() {
+    if (!enabled) return;
+    // Shutter capacitor whine tick
+    playTone({ freq: 520, endFreq: 780, type: 'sine', gain: 0.04, attack: 0.005, duration: 0.09, filterFreq: 2000 });
+  }
+
+  function playBaited() {
+    if (!enabled) return;
+    // Bright camera strobe pop + empty steel slam + rising spark chord
+    playNoise({ filterType: 'highpass', freq: 1800, gain: 0.055, attack: 0.001, duration: 0.06 });
+    playTone({ freq: 130, endFreq: 52, type: 'triangle', gain: 0.075, attack: 0.003, duration: 0.15, delay: 0.05, filterFreq: 420 });
+    playTone({ freq: 392, type: 'sine', gain: 0.045, attack: 0.006, duration: 0.34, delay: 0.09, filterFreq: 1800 });
+    playTone({ freq: 587.33, type: 'sine', gain: 0.038, attack: 0.008, duration: 0.42, delay: 0.14, filterFreq: 2200 });
+  }
+
+  function playBreakerCrack() {
+    if (!enabled) return;
+    // Projector glass shatter + open-door flood chord
+    playNoise({ filterType: 'highpass', freq: 2200, endFreq: 900, gain: 0.09, attack: 0.001, duration: 0.24 });
+    [261.63, 392, 523.25, 659.25].forEach((f, idx) => {
+      playTone({ freq: f, type: 'triangle', gain: 0.045, attack: 0.02, duration: 0.9, delay: 0.08 + idx * 0.055, filterFreq: 2000 });
+    });
+  }
+
+  function playEscapeWin() {
+    if (!enabled) return;
+    [293.66, 440, 587.33].forEach((f, idx) => {
+      playTone({ freq: f, type: 'sine', gain: 0.048, attack: 0.02, duration: 0.85, delay: idx * 0.075, filterFreq: 1800 });
+    });
+  }
+
   return {
     isEnabled,
     toggle,
@@ -509,5 +555,11 @@ export function createAudioEngine() {
     playShutterBlink,
     playScreenRetract,
     playBulbHumStart,
+    playBoltSlam,
+    playDoorClear,
+    playFeintArm,
+    playBaited,
+    playBreakerCrack,
+    playEscapeWin,
   };
 }
