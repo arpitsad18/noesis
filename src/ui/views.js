@@ -405,9 +405,9 @@ export function renderPrologue(
       <div class="prologue-iris">
         <h1 class="prologue-title">NOESIS</h1>
       </div>
-      <p class="prologue-subtitle">The projector locks the door it thinks you’ll take. Outsmart the beam and get out.</p>
+      <p class="prologue-subtitle">The projector predicts your escape and bolts the door. Its lens might be lying.</p>
       <p class="prologue-lead">
-        Six halls. Three doors each. Read the lens heat, bait its bolts with a decoy flash, or shatter the booth before your fuses or reel run out.
+        Six halls. Three doors each. Break your own pattern, spend finite decoy flashes wisely, and face the same doorway again at Hall 06.
       </p>
 
       <div class="prologue-cta-wrap">
@@ -440,7 +440,7 @@ export function renderPrologue(
       ${
         hasSaved && savedSummary
           ? `<div class="prologue-meta"><span>Saved archive: ${escapeHtml(savedSummary)}</span>${bestScore > 0 ? `<span>·</span><span>Act I Best: ${bestScore}</span>` : ''}</div>`
-          : `<div class="prologue-meta"><span>6 Halls</span><span>·</span><span>3 Fuses</span><span>·</span><span>12 Frames</span>${bestScore > 0 ? `<span>·</span><span>Best: ${bestScore}</span>` : ''}</div>`
+          : `<div class="prologue-meta"><span>6 Halls</span><span>·</span><span>2 Fuses</span><span>·</span><span>9 Frames</span><span>·</span><span>5 Endings</span>${bestScore > 0 ? `<span>·</span><span>Best: ${bestScore}</span>` : ''}</div>`
       }
 
       <p class="privacy-pledge">

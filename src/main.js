@@ -10,8 +10,10 @@
  */
 
 import { createAudioEngine } from './audio.js';
+import { createCommitment, verifyCommitment } from './engine/crypto.js';
 import {
   actOnDoor,
+  attachReturnSeal,
   createEscapeRun,
   getEscapeSnapshot,
   toggleFeint,
@@ -338,9 +340,13 @@ function syncAtmosphere(overrideAct = null) {
         DOM.cycleIndicator.textContent =
           escapeGame.ending === 'booth_cracked'
             ? 'ACT I · BOOTH CRACKED'
-            : escapeGame.status === 'won'
-              ? 'ACT I · ESCAPED'
-              : 'ACT I · SEALED IN';
+            : escapeGame.ending === 'escaped_unread'
+              ? 'ACT I · ESCAPED · UNREAD'
+              : escapeGame.ending === 'escaped_echoed'
+                ? 'ACT I · ESCAPED · ECHOED'
+                : escapeGame.ending === 'reel_burned'
+                  ? 'ACT I · REEL BURNED'
+                  : 'ACT I · SEALED IN';
       } else if (escapeGame) {
         DOM.cycleIndicator.textContent = `ACT I · HALL 0${Math.min(escapeGame.totalHalls, escapeGame.hallIndex + 1)}/0${escapeGame.totalHalls}`;
       } else {
@@ -480,7 +486,12 @@ function startEscapeAct({ seed } = {}) {
   destroyActiveView();
 
   const stats = loadActOneStats();
-  escapeGame = createEscapeRun({ seed, bestScore: stats.bestScore });
+  escapeGame = createEscapeRun({
+    seed,
+    bestScore: stats.bestScore,
+    unlockedEndings: stats.unlockedEndings,
+  });
+  let escapeViewHandle = null;
   syncAtmosphere('escape');
   ambientCanvas.setInterrogationState({
     readPct: 20,
@@ -491,15 +502,49 @@ function startEscapeAct({ seed } = {}) {
   });
   (audio.playBulbHumStart || audio.playDeskLampOn)?.();
 
+  const sealForecastAsync = (gameRef) => {
+    const rf = gameRef?.returnForecast;
+    if (!rf || rf.hash || !rf.payload) return;
+    createCommitment(rf.payload)
+      .then((commitment) => {
+        if (escapeGame !== gameRef || !gameRef.returnForecast) return;
+        attachReturnSeal(gameRef, commitment);
+        if (gameRef.status === 'playing' && escapeViewHandle) {
+          escapeViewHandle.update(getEscapeSnapshot(gameRef));
+        }
+      })
+      .catch(() => {
+        // Silent fallback if Web Crypto is unavailable.
+      });
+  };
+
+  const verifyForecastAsync = (gameRef) => {
+    const rf = gameRef?.returnForecast;
+    if (!rf || !rf.revealed || !rf.hash || !rf.salt || !rf.payload) return;
+    verifyCommitment(rf.hash, rf.payload, rf.salt)
+      .then((ok) => {
+        if (escapeGame !== gameRef || !gameRef.returnForecast) return;
+        gameRef.returnForecast.verified = Boolean(ok);
+        escapeViewHandle?.update(getEscapeSnapshot(gameRef));
+      })
+      .catch(() => {
+        // Leave verified null on unexpected error.
+      });
+  };
+
   const handleOutcomeFeedback = (ev, nextSnap) => {
-    const loadPct = Math.min(100, 18 + nextSnap.backfires * 28 + (nextSnap.hitsTaken * 10));
+    const loadPct = Math.min(100, 18 + nextSnap.backfires * 28 + nextSnap.hitsTaken * 10);
     ambientCanvas.setInterrogationState({
       readPct: loadPct,
-      urgency: nextSnap.frames <= 4 ? 0.85 : nextSnap.fuses === 1 ? 0.7 : 0,
+      urgency: nextSnap.frames <= 3 ? 0.88 : nextSnap.fuses === 1 ? 0.72 : 0,
       pressActive: nextSnap.feintArmed || ev?.type === 'blocked',
       exposure: ev?.type === 'baited' ? 0.72 : 0.28,
       screenLifted: nextSnap.ending === 'booth_cracked',
     });
+
+    if (ev?.sealedForecastNow && escapeGame) {
+      sealForecastAsync(escapeGame);
+    }
 
     if (ev?.type === 'blocked') {
       audio.playBoltSlam?.();
@@ -516,11 +561,19 @@ function startEscapeAct({ seed } = {}) {
     }
 
     if (nextSnap.status !== 'playing') {
-      recordActOneResult({
+      const updatedStats = recordActOneResult({
         score: nextSnap.score,
         won: nextSnap.status === 'won',
         cracked: nextSnap.ending === 'booth_cracked',
+        ending: nextSnap.ending,
       });
+      if (escapeGame) {
+        escapeGame.unlockedEndings = [...updatedStats.unlockedEndings];
+        escapeGame.bestScore = updatedStats.bestScore;
+        nextSnap.unlockedEndings = [...updatedStats.unlockedEndings];
+        nextSnap.bestScore = updatedStats.bestScore;
+        verifyForecastAsync(escapeGame);
+      }
       if (nextSnap.ending === 'booth_cracked') {
         audio.playBreakerCrack?.();
         ambientCanvas.triggerScreenLift?.();
@@ -531,7 +584,7 @@ function startEscapeAct({ seed } = {}) {
     syncAtmosphere('escape');
   };
 
-  currentViewDestroy = renderEscapeAct(DOM.main, getEscapeSnapshot(escapeGame), {
+  escapeViewHandle = renderEscapeAct(DOM.main, getEscapeSnapshot(escapeGame), {
     onDoorAction(door) {
       if (!escapeGame) return null;
       const res = actOnDoor(escapeGame, door);
@@ -554,7 +607,10 @@ function startEscapeAct({ seed } = {}) {
     },
     onReplayFresh() {
       const latest = loadActOneStats();
-      escapeGame = createEscapeRun({ bestScore: latest.bestScore });
+      escapeGame = createEscapeRun({
+        bestScore: latest.bestScore,
+        unlockedEndings: latest.unlockedEndings,
+      });
       audio.playSlideClack?.();
       ambientCanvas.setInterrogationState({
         readPct: 20,
@@ -570,7 +626,11 @@ function startEscapeAct({ seed } = {}) {
     onReplaySame() {
       const prevSeed = escapeGame?.seed;
       const latest = loadActOneStats();
-      escapeGame = createEscapeRun({ seed: prevSeed, bestScore: latest.bestScore });
+      escapeGame = createEscapeRun({
+        seed: prevSeed,
+        bestScore: latest.bestScore,
+        unlockedEndings: latest.unlockedEndings,
+      });
       audio.playSlideClack?.();
       ambientCanvas.setInterrogationState({
         readPct: 20,
@@ -602,6 +662,11 @@ function startEscapeAct({ seed } = {}) {
       ambientCanvas.clearFocusTarget();
     },
   });
+
+  currentViewDestroy = () => {
+    escapeViewHandle?.destroy?.();
+    escapeViewHandle = null;
+  };
 
   window.scrollTo({ top: 0, behavior: 'auto' });
 }

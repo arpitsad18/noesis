@@ -255,13 +255,20 @@ export function clearInterrogationMemory() {
 
 const ACT1_STORAGE_KEY = 'noesis.act1.v1';
 let memoryActOneBest = 0;
+let memoryActOneEndings = [];
 
 /**
  * Load persisted Act I high score / record stats (`noesis.act1.v1`).
- * @returns {{ bestScore: number, wins: number, losses: number, cracks: number }}
+ * @returns {{ bestScore: number, wins: number, losses: number, cracks: number, unlockedEndings: string[] }}
  */
 export function loadActOneStats() {
-  const empty = { bestScore: memoryActOneBest, wins: 0, losses: 0, cracks: 0 };
+  const empty = {
+    bestScore: memoryActOneBest,
+    wins: 0,
+    losses: 0,
+    cracks: 0,
+    unlockedEndings: [...memoryActOneEndings],
+  };
   const store = getLocalStorageSafe();
   if (!store) return empty;
   try {
@@ -269,12 +276,17 @@ export function loadActOneStats() {
     if (!raw) return empty;
     const parsed = JSON.parse(raw);
     const bestScore = Math.max(0, Math.floor(Number(parsed?.bestScore) || 0));
+    const unlockedEndings = Array.isArray(parsed?.unlockedEndings)
+      ? Array.from(new Set(parsed.unlockedEndings.filter((e) => typeof e === 'string' && e.trim())))
+      : [];
     memoryActOneBest = bestScore;
+    memoryActOneEndings = unlockedEndings;
     return {
       bestScore,
       wins: Math.max(0, Math.floor(Number(parsed?.wins) || 0)),
       losses: Math.max(0, Math.floor(Number(parsed?.losses) || 0)),
       cracks: Math.max(0, Math.floor(Number(parsed?.cracks) || 0)),
+      unlockedEndings,
     };
   } catch {
     return empty;
@@ -283,17 +295,23 @@ export function loadActOneStats() {
 
 /**
  * Record a completed Act I run locally under `noesis.act1.v1`.
- * @param {{ score: number, won: boolean, cracked: boolean }} result
+ * @param {{ score: number, won: boolean, cracked: boolean, ending?: string | null }} result
  */
-export function recordActOneResult({ score = 0, won = false, cracked = false } = {}) {
+export function recordActOneResult({ score = 0, won = false, cracked = false, ending = null } = {}) {
   const prev = loadActOneStats();
+  const endingsSet = new Set(prev.unlockedEndings);
+  if (typeof ending === 'string' && ending.trim()) {
+    endingsSet.add(ending.trim());
+  }
   const next = {
     bestScore: Math.max(prev.bestScore, Math.max(0, Math.floor(Number(score) || 0))),
     wins: prev.wins + (won ? 1 : 0),
     losses: prev.losses + (!won ? 1 : 0),
     cracks: prev.cracks + (cracked ? 1 : 0),
+    unlockedEndings: Array.from(endingsSet),
   };
   memoryActOneBest = next.bestScore;
+  memoryActOneEndings = next.unlockedEndings;
   const store = getLocalStorageSafe();
   if (store) {
     try {
@@ -310,6 +328,7 @@ export function recordActOneResult({ score = 0, won = false, cracked = false } =
  */
 export function clearActOneStats() {
   memoryActOneBest = 0;
+  memoryActOneEndings = [];
   const store = getLocalStorageSafe();
   if (store) {
     try {

@@ -1,14 +1,19 @@
 /**
- * NOESIS — Act I: HOLD THE BEAM (35mm Projector Escape UI)
+ * NOESIS — Act I: HOLD THE BEAM (Round 2 35mm Projector Escape UI)
  *
- * Tactile, replayable 6-hall tactical escape projected inside the dark
- * sepia-tungsten auditorium. Zero personality questionnaire — immediate goal,
- * clear risk (Fuses + Frames), visual lens tell, Feint decoys to backfire the
- * building's bolts, full desktop keyboard/mouse + phone tap/swipe support,
- * and a post-run SVG replay map showing every move vs. every bolt.
+ * Tactile, replayable 6-hall tactical escape inside the dark sepia-tungsten
+ * auditorium:
+ * - Run modifier badge, Fuses (2), Frames (9), finite Flashes (2, no refund),
+ *   and Breaker Load (0/3).
+ * - Noisy / sometimes-bluffing red `LENS` reticle (never guaranteed safe or real).
+ * - Hall 06 ("The Return") visually echoes Hall 01 with a ghost `H1` mark and
+ *   a SHA-256 forecast sealed after leaving Hall 01.
+ * - End screen replaces solution spoilers with the Route + Bluff Map,
+ *   "It read you as..." per-hall debrief, sealed forecast verification,
+ *   S/A/B/C grade, and Endings Discovered (X/5).
  */
 
-import { DOOR_LABELS, DOORS, resolveSwipeDirection } from '../engine/escape.js';
+import { DOOR_LABELS, DOORS, ENDING_KEYS, resolveSwipeDirection } from '../engine/escape.js';
 import { escapeHtml } from './glassbox.js';
 
 function prefersReducedMotion() {
@@ -26,8 +31,7 @@ function isDrawerOpen() {
 function renderFusePips(fuses, maxFuses) {
   let html = '';
   for (let i = 0; i < maxFuses; i += 1) {
-    const lit = i < fuses;
-    html += `<span class="esc-fuse${lit ? ' is-lit' : ' is-blown'}" aria-hidden="true"></span>`;
+    html += `<span class="esc-fuse${i < fuses ? ' is-lit' : ' is-blown'}" aria-hidden="true"></span>`;
   }
   return html;
 }
@@ -35,8 +39,7 @@ function renderFusePips(fuses, maxFuses) {
 function renderBreakerPips(backfires, target) {
   let html = '';
   for (let i = 0; i < target; i += 1) {
-    const cracked = i < backfires;
-    html += `<span class="esc-breaker-pip${cracked ? ' is-cracked' : ''}" aria-hidden="true"></span>`;
+    html += `<span class="esc-breaker-pip${i < backfires ? ' is-cracked' : ''}" aria-hidden="true"></span>`;
   }
   return html;
 }
@@ -44,8 +47,7 @@ function renderBreakerPips(backfires, target) {
 function renderFeintPips(feints, maxFeints) {
   let html = '';
   for (let i = 0; i < maxFeints; i += 1) {
-    const charged = i < feints;
-    html += `<span class="esc-feint-pip${charged ? ' is-charged' : ''}" aria-hidden="true"></span>`;
+    html += `<span class="esc-feint-pip${i < feints ? ' is-charged' : ''}" aria-hidden="true"></span>`;
   }
   return html;
 }
@@ -60,15 +62,17 @@ function renderTrailStrip(trail, totalHalls, currentHallIndex) {
         ? 'esc-trail-cell is-baited'
         : entry.hit
           ? 'esc-trail-cell is-hit'
-          : 'esc-trail-cell is-clear';
-      const tip = `Hall 0${i + 1}: you ${entry.clearedDoor || '-'}, bolt ${entry.predictedDoor}`;
+          : entry.feintMissed
+            ? 'esc-trail-cell is-warn'
+            : 'esc-trail-cell is-clear';
+      const tip = `Hall 0${i + 1}: you ${entry.clearedDoor || '-'}, bolt ${entry.predictedDoor}${entry.lensIsBluff ? ' (lens bluffed)' : ''}`;
       html += `<span class="${cls}" title="${escapeHtml(tip)}">
         <span class="esc-trail-num">${i + 1}</span>
         <span class="esc-trail-code">${escapeHtml(entry.baited ? '✦' : entry.predictedDoor)}</span>
       </span>`;
     } else {
-      html += `<span class="esc-trail-cell${active ? ' is-active' : ''}">
-        <span class="esc-trail-num">${i + 1}</span>
+      html += `<span class="esc-trail-cell${active ? ' is-active' : ''}${i === totalHalls - 1 ? ' is-return' : ''}">
+        <span class="esc-trail-num">${i === totalHalls - 1 ? '↩6' : i + 1}</span>
         <span class="esc-trail-code">${active ? '·' : ''}</span>
       </span>`;
     }
@@ -83,7 +87,8 @@ function renderDoorCard(door, snap) {
   const isTell = !hall.stunned && !isBolted && hall.tellDoor === door;
   const isSafe = hall.stunned && !isBolted;
   const cache = hall.cache && hall.cache.door === door ? hall.cache : null;
-  const isExitHall = snap.hallIndex >= snap.totalHalls - 1;
+  const isReturn = Boolean(hall.isReturnHall);
+  const isEchoDoor = isReturn && hall.echoDoor === door;
   const lastEvent = snap.lastEvent;
   const justBlocked = lastEvent?.type === 'blocked' && lastEvent.hallIndex === hall.index && lastEvent.door === door;
   const justBaited = lastEvent?.type === 'baited' && lastEvent.hallIndex === hall.index && lastEvent.door === door;
@@ -100,7 +105,8 @@ function renderDoorCard(door, snap) {
     snap.feintArmed && !isBolted && !hall.stunned ? 'is-feint-target' : '',
     justBlocked ? 'just-slammed' : '',
     justBaited ? 'just-baited' : '',
-    isExitHall && !isBolted ? 'is-exit' : '',
+    isReturn && !isBolted ? 'is-exit' : '',
+    isEchoDoor ? 'is-echo-h1' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -108,7 +114,8 @@ function renderDoorCard(door, snap) {
   const ariaParts = [`${dirLabel} door`];
   if (isBolted) ariaParts.push('bolted shut');
   else if (isSafe) ariaParts.push('open and safe');
-  else if (isTell) ariaParts.push('warm projector reticle visible');
+  else if (isTell) ariaParts.push('projector scan reticle visible');
+  if (isEchoDoor) ariaParts.push('same door you took in Hall 01');
   if (cache && !isBolted) ariaParts.push(`contains ${cache.type === 'fuse' ? 'fuse' : 'flash'} cache`);
   if (snap.feintArmed && !isBolted && !hall.stunned) ariaParts.push('throw decoy flash');
 
@@ -116,6 +123,10 @@ function renderDoorCard(door, snap) {
     cache && !isBolted
       ? `<span class="esc-cache-badge is-${cache.type}">+${cache.type === 'fuse' ? 'FUSE' : 'FLASH'}</span>`
       : '';
+
+  const echoBadge = isEchoDoor && !isBolted
+    ? `<span class="esc-door-h1" title="Your Hall 01 doorway">H1</span>`
+    : '';
 
   const statusTag = isBaited
     ? `<span class="esc-door-stamp is-baited">BAITED</span>`
@@ -148,6 +159,7 @@ function renderDoorCard(door, snap) {
     >
       <span class="esc-door-transom">
         <span class="esc-door-key">${keyHint}</span>
+        ${echoBadge}
         ${cacheBadge}
       </span>
       <span class="esc-door-arch">
@@ -164,9 +176,9 @@ function renderDoorCard(door, snap) {
 
 function renderReplayMapSvg(trail, totalHalls) {
   const w = 520;
-  const h = 112;
+  const h = 98;
   const colW = w / totalHalls;
-  const laneY = { L: 26, C: 56, R: 86 };
+  const laneY = { L: 24, C: 51, R: 78 };
 
   const pathPts = [];
   let cells = '';
@@ -174,20 +186,24 @@ function renderReplayMapSvg(trail, totalHalls) {
     const cx = colW * i + colW / 2;
     const entry = trail.find((t) => t.index === i);
 
-    cells += `<text x="${cx}" y="12" text-anchor="middle" class="esc-map-hdr">0${i + 1}</text>`;
+    cells += `<text x="${cx}" y="11" text-anchor="middle" class="esc-map-hdr">${i === totalHalls - 1 ? '06↩' : `0${i + 1}`}</text>`;
     for (const d of DOORS) {
       const cy = laneY[d];
       const isPred = entry && entry.predictedDoor === d;
       const isCleared = entry && entry.clearedDoor === d;
       const isBaited = entry && entry.baitedDoor === d;
       const isHit = entry && entry.hit && entry.predictedDoor === d;
+      const isBluffLens = entry && entry.lensIsBluff && entry.lensDoor === d;
 
-      cells += `<circle cx="${cx}" cy="${cy}" r="7" class="esc-map-node${isCleared ? ' is-cleared' : ''}${isPred && !isBaited ? ' is-bolt' : ''}${isBaited ? ' is-baited' : ''}" />`;
+      if (isBluffLens) {
+        cells += `<circle cx="${cx}" cy="${cy}" r="11" class="esc-map-bluff" />`;
+      }
+      cells += `<circle cx="${cx}" cy="${cy}" r="6.5" class="esc-map-node${isCleared ? ' is-cleared' : ''}${isPred && !isBaited ? ' is-bolt' : ''}${isBaited ? ' is-baited' : ''}" />`;
       if (isPred && !isBaited) {
-        cells += `<path d="M${cx - 4},${cy - 4} L${cx + 4},${cy + 4} M${cx + 4},${cy - 4} L${cx - 4},${cy + 4}" class="esc-map-x${isHit ? ' is-hit' : ''}" />`;
+        cells += `<path d="M${cx - 3.6},${cy - 3.6} L${cx + 3.6},${cy + 3.6} M${cx + 3.6},${cy - 3.6} L${cx - 3.6},${cy + 3.6}" class="esc-map-x${isHit ? ' is-hit' : ''}" />`;
       }
       if (isBaited) {
-        cells += `<circle cx="${cx}" cy="${cy}" r="11" class="esc-map-ring" />`;
+        cells += `<circle cx="${cx}" cy="${cy}" r="10.5" class="esc-map-ring" />`;
       }
       if (isCleared) {
         pathPts.push(`${cx},${cy}`);
@@ -199,7 +215,7 @@ function renderReplayMapSvg(trail, totalHalls) {
     pathPts.length >= 2 ? `<polyline points="${pathPts.join(' ')}" class="esc-map-path" />` : '';
 
   return `
-    <svg class="esc-replay-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Replay map of your route and every projector bolt">
+    <svg class="esc-replay-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Replay map of your route, real locked bolts, and lens bluffs">
       <text x="6" y="${laneY.L + 3}" class="esc-map-lane">L</text>
       <text x="6" y="${laneY.C + 3}" class="esc-map-lane">C</text>
       <text x="6" y="${laneY.R + 3}" class="esc-map-lane">R</text>
@@ -209,15 +225,68 @@ function renderReplayMapSvg(trail, totalHalls) {
   `;
 }
 
+function renderReadsList(reads) {
+  if (!Array.isArray(reads) || reads.length === 0) return '';
+  const items = reads
+    .map((r) => {
+      const tag = r.baited
+        ? '<span class="esc-read-tag is-baited">BAITED</span>'
+        : r.hit
+          ? '<span class="esc-read-tag is-hit">CAUGHT</span>'
+          : r.bluff
+            ? '<span class="esc-read-tag is-bluff">BLUFF</span>'
+            : '<span class="esc-read-tag">SLIPPED</span>';
+      return `<li class="esc-read-row">
+        <span class="esc-read-hall">0${r.hall}</span>
+        <span class="esc-read-text">${escapeHtml(r.read)}</span>
+        ${tag}
+      </li>`;
+    })
+    .join('');
+
+  return `
+    <div class="esc-reads-wrap">
+      <div class="esc-reads-hdr">IT READ YOU AS...</div>
+      <ul class="esc-reads-list">${items}</ul>
+    </div>
+  `;
+}
+
+function renderForecastCard(rf) {
+  if (!rf || !rf.revealed) return '';
+  const proofDetails = rf.hash
+    ? `<details class="esc-rf-proof">
+         <summary>${rf.verified === false ? 'Seal mismatch' : 'Verify Hall 01 seal'}</summary>
+         <code>${escapeHtml(rf.hash)}</code>
+         ${rf.salt ? `<code class="esc-rf-salt">salt: ${escapeHtml(rf.salt)}</code>` : ''}
+       </details>`
+    : '';
+
+  return `
+    <div class="esc-rf-box${rf.matched ? ' is-held' : ' is-broken'}">
+      <div class="esc-rf-top">
+        <span class="esc-rf-verdict">${escapeHtml(rf.verdict || 'RETURN FORECAST')}</span>
+        <span class="esc-rf-meta">SEALED AT HALL 01</span>
+      </div>
+      <p class="esc-rf-detail">${escapeHtml(rf.summary || '')} ${escapeHtml(rf.detail || '')}</p>
+      ${proofDetails}
+    </div>
+  `;
+}
+
 function renderEndScreen(snap) {
   const won = snap.status === 'won';
   const cracked = snap.ending === 'booth_cracked';
   const summary = snap.summary || { title: won ? 'ESCAPED' : 'SEALED IN', subtitle: '', note: '' };
   const stampCls = cracked ? 'is-cracked' : won ? 'is-won' : 'is-lost';
+  const unlockedCount = Array.isArray(snap.unlockedEndings) ? snap.unlockedEndings.length : 0;
 
   return `
     <div class="esc-end-card ${stampCls}">
-      <div class="esc-end-eyebrow">ACT I · REEL #${snap.seed}</div>
+      <div class="esc-end-top-row">
+        <span class="esc-end-eyebrow">ACT I · REEL #${snap.seed} · ${escapeHtml(snap.modifier?.label || 'Standard Print')}</span>
+        <span class="esc-grade-badge is-${escapeHtml((snap.grade || 'C').toLowerCase())}" title="Run grade">${escapeHtml(snap.grade || 'C')}</span>
+      </div>
       <div class="esc-end-stamp ${stampCls}">${escapeHtml(summary.title)}</div>
       <p class="esc-end-sub">${escapeHtml(summary.subtitle)}</p>
       <p class="esc-end-note">${escapeHtml(summary.note)}</p>
@@ -227,17 +296,23 @@ function renderEndScreen(snap) {
         <div><span>Best</span><strong>${snap.bestScore}</strong></div>
         <div><span>Hall</span><strong>${snap.hallNumber}/${snap.totalHalls}</strong></div>
         <div><span>Backfires</span><strong>${snap.backfires}/${snap.backfireTarget}</strong></div>
-        <div><span>Fuses</span><strong>${snap.fuses}/${snap.maxFuses}</strong></div>
+        <div><span>Endings</span><strong>${unlockedCount}/${ENDING_KEYS.length}</strong></div>
         <div><span>Frames</span><strong>${snap.frames}</strong></div>
       </div>
 
-      <div class="esc-replay-wrap">
-        <div class="esc-replay-legend">
-          <span><i class="dot-clear"></i> Your step</span>
-          <span><i class="dot-bolt"></i> Locked bolt</span>
-          <span><i class="dot-bait"></i> Baited decoy</span>
+      ${renderForecastCard(snap.returnForecast)}
+
+      <div class="esc-end-grid">
+        <div class="esc-replay-wrap">
+          <div class="esc-replay-legend">
+            <span><i class="dot-clear"></i> Step</span>
+            <span><i class="dot-bolt"></i> Bolt</span>
+            <span><i class="dot-bluff"></i> Bluff</span>
+            <span><i class="dot-bait"></i> Baited</span>
+          </div>
+          ${renderReplayMapSvg(snap.trail, snap.totalHalls)}
         </div>
-        ${renderReplayMapSvg(snap.trail, snap.totalHalls)}
+        ${renderReadsList(snap.reads)}
       </div>
 
       <div class="esc-end-actions">
@@ -255,10 +330,6 @@ function renderEndScreen(snap) {
 
 /**
  * Mount the playable Act I 35mm Projector Escape UI.
- * @param {HTMLElement} container
- * @param {object} initialSnapshot
- * @param {object} handlers
- * @returns {() => void} cleanup function
  */
 export function renderEscapeAct(
   container,
@@ -311,17 +382,28 @@ export function renderEscapeAct(
         : '';
 
     const statusLine = !ev
-      ? 'Reach Street Exit. The lens heats the door it expects to bolt.'
+      ? `${snap.modifier?.shortDesc || 'Reach Hall 06.'} The red lens scans — sometimes it lies.`
       : ev.note;
 
     const statusTag = !ev
-      ? 'HALL 01 · READY'
+      ? `HALL 01 · ${snap.modifier?.label || 'READY'}`
       : `${ev.headline}`;
+
+    const echoBanner =
+      isPlaying && snap.isReturnHall
+        ? `<div class="esc-echo-banner">SAME DOORS AS LOBBY GATE · FORECAST SEALED</div>`
+        : '';
+
+    const sealBadge =
+      snap.returnForecast && !snap.returnForecast.revealed
+        ? `<span class="esc-sealed-dot" title="A forecast for Hall 06 is sealed">● H6 SEALED</span>`
+        : '';
 
     const bodyHtml = isPlaying
       ? `
-        <div class="esc-stage${snap.feintArmed ? ' is-feint-armed' : ''}" data-esc-swipe="true">
+        <div class="esc-stage${snap.feintArmed ? ' is-feint-armed' : ''}${snap.isReturnHall ? ' is-return-hall' : ''}" data-esc-swipe="true">
           <div class="esc-corridor-lines" aria-hidden="true"></div>
+          ${echoBanner}
           <div class="esc-doors">
             ${DOORS.map((d) => renderDoorCard(d, snap)).join('')}
           </div>
@@ -342,12 +424,12 @@ export function renderEscapeAct(
             aria-pressed="${String(snap.feintArmed)}"
             ${snap.feints <= 0 || snap.hall.stunned ? 'disabled' : ''}
           >
-            <span class="esc-feint-btn-main">${snap.feintArmed ? 'DECOY ARMED — PICK DOOR' : 'FEINT DECOY'}</span>
+            <span class="esc-feint-btn-main">${snap.feintArmed ? 'DECOY ARMED — PICK DOOR' : 'FEINT DECOY (NO REFUND)'}</span>
             <span class="esc-feint-btn-sub">${
               snap.hall.stunned
                 ? 'BOLT SPENT · PICK OPEN DOOR'
                 : snap.feints <= 0
-                  ? 'NO FLASHES'
+                  ? 'NO FLASHES LEFT'
                   : 'SWIPE ↓ · KEY F'
             }</span>
           </button>
@@ -362,15 +444,17 @@ export function renderEscapeAct(
         ${renderEndScreen(snap)}
       `;
 
-    const framesLow = snap.frames <= 4;
+    const framesLow = snap.frames <= 3;
     const hudHtml = `
       <div class="esc-hud">
         <div class="esc-hud-left">
           <span class="esc-hud-reel">REEL #${snap.seed}</span>
-          <span class="esc-hud-hall">HALL 0${snap.hallNumber}/0${snap.totalHalls} · ${escapeHtml(snap.hallName)}</span>
+          <span class="esc-mod-pill" title="${escapeHtml(snap.modifier?.shortDesc || '')}">${escapeHtml(snap.modifier?.label || 'Standard')}</span>
+          <span class="esc-hud-hall">0${snap.hallNumber}/0${snap.totalHalls} · ${escapeHtml(snap.hallName)}</span>
+          ${sealBadge}
         </div>
         <div class="esc-hud-meters">
-          <div class="esc-meter" title="Fuses remaining">
+          <div class="esc-meter" title="Fuses remaining (a bolt costs 1 Fuse and 2 Frames)">
             <span class="esc-meter-lbl">FUSES</span>
             <span class="esc-pips">${renderFusePips(snap.fuses, snap.maxFuses)}</span>
           </div>
@@ -378,11 +462,11 @@ export function renderEscapeAct(
             <span class="esc-meter-lbl">FRAMES</span>
             <strong class="esc-meter-num">${String(snap.frames).padStart(2, '0')}</strong>
           </div>
-          <div class="esc-meter" title="Shutter flash feint charges">
+          <div class="esc-meter" title="Finite decoy flashes (no refund)">
             <span class="esc-meter-lbl">FLASH</span>
             <span class="esc-pips">${renderFeintPips(snap.feints, snap.maxFeints)}</span>
           </div>
-          <div class="esc-meter" title="Bait the projector 3 times to shatter the booth">
+          <div class="esc-meter" title="Bait 3 bolts to shatter the booth">
             <span class="esc-meter-lbl">BREAKER</span>
             <span class="esc-pips">${renderBreakerPips(snap.backfires, snap.backfireTarget)}</span>
           </div>
@@ -591,15 +675,18 @@ export function renderEscapeAct(
 
   renderFrame();
 
-  return () => {
-    if (swipeHintTimer !== null) window.clearTimeout(swipeHintTimer);
-    onCardBlur?.();
-    container.removeEventListener('click', handleClick, true);
-    container.removeEventListener('pointerover', handlePointerEnter);
-    container.removeEventListener('pointerout', handlePointerLeave);
-    container.removeEventListener('pointerdown', handlePointerDown);
-    window.removeEventListener('pointerup', handlePointerUp);
-    window.removeEventListener('pointercancel', handlePointerCancel);
-    window.removeEventListener('keydown', handleKeyDown);
+  return {
+    update: applySnapshot,
+    destroy() {
+      if (swipeHintTimer !== null) window.clearTimeout(swipeHintTimer);
+      onCardBlur?.();
+      container.removeEventListener('click', handleClick, true);
+      container.removeEventListener('pointerover', handlePointerEnter);
+      container.removeEventListener('pointerout', handlePointerLeave);
+      container.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+      window.removeEventListener('keydown', handleKeyDown);
+    },
   };
 }

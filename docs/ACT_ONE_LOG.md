@@ -1,60 +1,91 @@
 # Act I — HOLD THE BEAM: Change & Test Log
 
 - **Branch:** `feature/act-one-playable`
-- **Base commit (`main`):** `29d12bf2b7f7fd2eedd47d7ab5a2f8b54bf39c73` (`29d12bf`)
-- **Scope:** Standalone playable Act I added on a separate branch; `main` and Vercel production untouched (not merged, not deployed).
+- **Base commit (`main`):** `29d12bf2b7f7fd2eedd47d7ab5a2f8b54bf39c73` (`29d12bf`) — untouched
+- **Round 1 commit:** `31f160f2594fa7746088ce97a47d7ab5a2f8b54bf39c73` (`31f160f`)
+- **Scope:** Feature branch only. Not merged to `main`, no Vercel production deploy, no billing/account changes.
 
-## What Changed
+---
 
-- **`src/engine/escape.js`** (new, pure ES2022 zero-DOM state machine)
-  - 6 receding corridor halls (`Lobby Gate` → `Coat Check` → `Ticket Booth` → `Projection Well` → `Reel Vault` → `Street Exit`), 3 doors per hall (`L`, `C`, `R`).
-  - Deterministic seeded PRNG (`createSeededRng`) and online predictor (`predictDoor`) combining opening Center lean, decayed lane frequency, order-1 Markov transitions, drift/alternation tracking, pickup lure weight, and feint adaptation. Predictions commit before the player acts and never change retroactively.
-  - Resources & win/loss rules: `3` Fuses, `12` Film Frames, `2` Shutter Flash (`FEINT`) charges (max `3`), `0/3` Booth Breaker target.
-    - **Win — `ESCAPED`:** Clear all 6 halls before Fuses or Frames hit `0`.
-    - **Win — `BOOTH CRACKED`:** Bait the building into bolting a decoy `3` times (refunds Flash, cracks breaker).
-    - **Lose — `SEALED IN`:** Blow all `3` Fuses against bolted doors.
-    - **Lose — `REEL BURNED`:** Run out of `12` Film Frames before escaping.
-  - Risk/reward `+FUSE` / `+FLASH` caches starting in Hall 02 (increasing lock lure weight on the cached door).
-  - `resolveSwipeDirection(dx, dy, threshold)` mapping Left/Up/Right/Down gestures to `L`/`C`/`R`/`FEINT`.
-- **`src/ui/escape.js`** (new)
-  - Projected 3-door corridor stage inside the existing 35mm pull-down screen frame with live `FUSES` / `FRAMES` / `FLASH` / `BREAKER` HUD, subtle red `LENS` reticle tell, steel bolt slam animations, strobe flashes, shattered lens crack overlay (layered behind end-card text), history strip (`1..6`), and SVG Replay Map showing your route vs. every locked bolt and baited decoy.
-  - Unified controls: click/tap doors, keyboard (`←`/`↑`/`→`, `A`/`W`/`D`, `1`/`2`/`3`, `F`/`↓`/`S` feint, `R` replay), and `pointerdown`/`pointerup` swipe detection (Left/Up/Right doors, Down feint toggle) with click suppression so drags never double-fire.
-- **`src/audio.js`** — Added 6 synthesized mechanical foley cues: `playBoltSlam`, `playDoorClear`, `playFeintArm`, `playBaited`, `playBreakerCrack`, `playEscapeWin` (muted by default until toggled).
-- **`src/storage.js`** — Added local-only Act I stats (`noesis.act1.v1`: `loadActOneStats`, `recordActOneResult`, `clearActOneStats`), wiped cleanly by Glass Box *Erase Local Mind*.
-- **`src/ui/canvas.js`** — Shared the dark sepia-tungsten 35mm projector beam, dust motes, flicker, and shutter blink mode with `act === 'escape'`.
-- **`src/ui/views.js` & `src/main.js`** — Made `Play Act I` the primary hero CTA on Prologue (keeping `Room Zero Slides`, `Resume Archive`, and `Open Full Archive` accessible) and wired `startEscapeAct`, audio/canvas beats, best-score persistence, and reset handling.
-- **`css/styles.css`** — Added `html[data-act="escape"]` and `.esc-*` styles tuned to fit both gameplay and end screens inside `1280×712` desktop with zero scrollbar and `375×812` mobile with zero horizontal overflow.
-- **`tests/escape.test.js`** (new) — 7 unit/route tests covering deterministic seeding, `ESCAPED`, `BOOTH CRACKED` (flash refunds), `SEALED IN` (including repeat-bolt rejection and hall-name copy regression), `REEL BURNED`, missed-feint penalty/reveal, swipe mapping, and non-retroactive prediction integrity.
+## Round 2 — Balance, Bluffing Lens, Return Mirror & Replay Pull
 
-## Bugs Found & Fixed During Live Playthrough
+### What Changed (from `31f160f`)
 
-1. **`SEALED IN` copy bug:** `game.hallName` was undefined, displaying `Stopped at Hall 03 (undefined).` — fixed to resolve `game.currentHall?.name || HALL_NAMES[game.hallIndex]`.
-2. **Predictor reason mismatch:** `predictDoor` returned the first generic heuristic instead of the winning door's own dominant signal — switched to per-door `doorReasons` tracking (confirmed in live run: Hall 02 cache door reported `Cache Lure`).
-3. **Swipe event coverage:** Replaced `touchstart`/`touchend` with unified `pointerdown`/`pointerup`/`pointercancel` plus `suppressNextClick` so touch, stylus, trackpad, and mouse drags all trigger reliably without double-firing clicks.
-4. **End-screen layout & layering:** Compacted desktop end card/SVG to eliminate the `1280×712` scrollbar, dropped `.esc-lens-cracks` behind `.esc-end-card` (`z-index: 1`, `opacity: 0.34`), shortened mobile footer links (`Room Zero · Full Archive`), and kept the mobile Replay Map legend single-line (`white-space: nowrap`).
+1. **Habit-Based Predictor & Noisy/Bluffing Lens (`src/engine/escape.js`):**
+   - `predictDoor` tracks favorite side, decayed frequency, order-1 Markov transitions, drift/alternation, **post-bolt reaction** (flee vs. stubborn retry), **cache-chase rate**, **lens-avoidance / lens-following rate**, and **decoy-to-real offset**.
+   - Decoupled `lensDoor` from `predictedDoor` via `selectLensDoor`. Early halls are noisy (`~50%` honest); once the projector observes repeated lens-dodging it drops honesty (`-0.24`) and pushes locks onto non-lens doors. Across 500 runs (`3,000` halls), the lens bluffed **`52.9%`** of the time against a bolt-dodging bot.
+2. **Real Decoy Costs & Re-Bolt Penalty (`src/engine/escape.js`):**
+   - **No Flash refund** on bait (`2` starting Flashes, max `3` only via risky caches).
+   - Repeated feints escalate `ignoreChance` (`0.08` → `0.34` → `0.56`).
+   - Missed or ignored feints burn `-1 Flash` and `-1 Frame`, lock the decoy door, turn the lens dark, and keep a **hidden re-bolt** active on one of the two remaining doors (`stunned = false`).
+3. **Tighter Risk & Gamble Caches (`src/engine/escape.js`):**
+   - Default resources tightened to **`2` Fuses** (max `3`) and **`9` Frames**.
+   - Walking into a bolted door now costs **`-1 Fuse` AND `-2 Frames`**, making `REEL BURNED` genuinely reachable.
+   - Bonus `+FUSE`/`+FLASH` caches are placed strictly away from the safest (lowest-probability) door (`onSafest: 0`, `onBolt: 810`, `onSecond: 749` across 500 runs).
+4. **Honest Post-Slam Copy & Spoiler-Free Debrief (`src/engine/escape.js`, `src/ui/escape.js`):**
+   - Fixed the stale `"The bolt missed on X"` message when clearing a hall after taking a slam (now reports `Pushed through X after taking the slam on Y.`, `Slipped out ... while the bolt held your decoy`, or `Through ... after burning a decoy`).
+   - Removed the `SEALED IN` line that spelled out watching the lens and feinting.
+   - Added **`IT READ YOU AS...`** per-hall read debrief + dashed amber **Bluff** rings on the SVG Replay Map.
+5. **Hall 06 Returning Choice + Real SHA-256 Sealed Forecast (`src/engine/escape.js`, `src/main.js`, `src/ui/escape.js`):**
+   - Clearing **Hall 01 (`Lobby Gate`)** seals a real Web Crypto `SHA-256` commitment predicting whether the player repeats or breaks their Hall 01 door at **Hall 06 (`The Return`)**. HUD displays `● H6 SEALED` while active; Hall 06 echoes Lobby Gate with a `SAME DOORS AS LOBBY GATE · FORECAST SEALED` banner and `H1` ghost door marker.
+   - Unsealing on the end card reveals `FORECAST HELD` / `FORECAST BROKEN`, an expandable **`Verify Hall 01 seal`** digest/salt proof, and branches the ending into **`ESCAPED · UNREAD`** vs. **`ESCAPED · ECHOED`**.
+6. **Replay Pull (`src/engine/escape.js`, `src/storage.js`, `src/ui/escape.js`, `src/ui/views.js`, `css/styles.css`):**
+   - Seeded middle-hall name rotation (`MIDDLE_HALL_POOL`).
+   - **5 Run Modifiers:** `Standard Print`, `Short Reel` (`−1` frame, `+260` bonus), `Blind Lens` (hides low-confidence lens, `+1` frame), `Static Gate` (aggressive bluffs, `+1` flash), `Second Take` (`+1` fuse, `8`-frame reel, sharper start).
+   - Run **Grade (`S/A/B/C`)** and persistent **Endings Discovered (`X/5`)** in `noesis.act1.v1` (cleared by *Erase Local Mind*).
 
-## How It Was Tested
+### Automated Tests & Static Checks
+- **`npm test`:** **`39/39` passed** (`8` suites, `0` failed), including 9 tests in `tests/escape.test.js` covering modifier/hall determinism, lens bluffs & dodger adaptation, habit/post-bolt learning, non-refunded decoy cost & re-bolt, `-1 Fuse / -2 Frames` bolt cost & post-slam copy, spoiler-free `SEALED IN`, Hall 06 SHA-256 forecast branching (`escaped_unread` vs. `escaped_echoed`), risky cache placement, and 500-run balance assertions.
+- **`node --check`:** Passed on all `.js` files in `src/` and `tests/`.
+- **CSS braces:** Balanced (`depth=0`, `min=0`, `141,082` bytes).
 
-### Automated (`npm test` + static checks)
-- **`npm test`:** `37/37` passed (`8` suites, `0` failed), including `7/7` in `tests/escape.test.js` and all `30` existing tests.
-- **`node --check`:** Passed across all `.js` files in `src/` and `tests/`.
-- **CSS brace check:** Balanced (`depth=0`, `min=0`, `135,485` bytes).
+### 500-Run Monte Carlo Simulations (Round 1 → Round 2)
+
+**All Modifiers (500 runs each, fresh seeds):**
+
+| Strategy | Round 1 | Round 2 Win Rate | `escaped_unread` | `escaped_echoed` | `booth_cracked` | `sealed_in` | `reel_burned` | Avg Backfires |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `random` | `388/500 (77.6%)` | **`201/500 (40.2%)`** | 89 | 112 | 0 | 209 | **90** | 0.00 |
+| `avoid-lens` | `500/500 (100.0%)` | **`214/500 (42.8%)`** | 116 | 98 | 0 | 186 | **100** | 0.00 |
+| `follow-lens` | — | **`19/500 (3.8%)`** | 11 | 8 | 0 | 390 | **91** | 0.00 |
+| `decoy-spam` | `500/500 (100.0%)` | **`88/500 (17.6%)`** | 41 | 40 | **7** | 120 | **292** | 0.88 |
+| `always-center` | — | **`0/500 (0.0%)`** | 0 | 0 | 0 | 422 | **78** | 0.00 |
+
+**`standard_print` Only (500 runs each):**
+
+| Strategy | Win Rate | `escaped_unread` | `escaped_echoed` | `booth_cracked` | `sealed_in` | `reel_burned` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `random` | **`174/500 (34.8%)`** | 71 | 103 | 0 | 276 | 50 |
+| `avoid-lens` | **`243/500 (48.6%)`** | 104 | 139 | 0 | 213 | 44 |
+| `follow-lens` | **`3/500 (0.6%)`** | 1 | 2 | 0 | 465 | 32 |
+| `decoy-spam` | **`73/500 (14.6%)`** | 36 | 31 | 6 | 151 | 276 |
+| `always-center` | **`0/500 (0.0%)`** | 0 | 0 | 0 | 483 | 17 |
+
+No strategy approaches 100%; `avoid-lens` gains only `+2.6 pp` over random across modifiers because the projector counters lens dodging with bluffs; `decoy-spam` burns its reel `58.4%` of the time; `always-center` loses `100%`.
 
 ### Live Browser Playthroughs (`http://127.0.0.1:4173`, `0` console errors)
 
-| Viewport | Route / Check | Seed | Result |
+| Viewport | Run / Modifier | Seed | Outcome & Key Checks |
 | --- | --- | --- | --- |
-| Desktop `1280×712` | Prologue → Hall 01 fit | `REEL #297026` | Primary `Play Act I` CTA; full HUD, 3 doors, `FEINT DECOY`, trail & footer fit with no scrollbar |
-| Desktop `1280×712` | Winning route (`BOOTH CRACKED`, 3× `F` + click on `LENS` door) | `REEL #879793` | `SCORE 2185`, `BACKFIRES 3/3`, `FUSES 3/3`, `FRAMES 7`, zero scrollbar, cracks behind text |
-| Desktop `1280×712` | Losing route (`SEALED IN`, hit `LENS` door 3×) | `REEL #143181` | `SCORE 370`, `FUSES 0/3`, `FRAMES 7`, note reads `Stopped at Hall 03 (Ticket Booth).`, zero scrollbar |
-| Phone `375×812` | Taps & pointer swipes (`↓` arm/disarm, `↓`+`↑` bait `Center`, `←` `Left`, `→` `Right`) + winning route (`ESCAPED`) | `REEL #923723` | `SCORE 2210`, `HALL 6/6`, `BACKFIRES 1/3`, `FUSES 3/3`, `FRAMES 5`, single-line legend, zero horizontal overflow, zero double-clicks |
+| Desktop `1280×712` | Loss (`REEL BURNED`, *Second Take*) | `REEL #982246` | `C`, Score `1065`, Hall `6/6`, Frames `0`. Verified `● H6 SEALED`, post-slam clear read `Pushed through Left after taking the slam on Center.` (no `"bolt missed"`), and Hall 06 `H1` echo banner. |
+| Desktop `1280×712` | Win (`ESCAPED · ECHOED`, *Blind Lens*) | `REEL #397110` | `S`, Score `2040`, Hall `6/6`, Endings `2/5`, Frames `4`. `FORECAST HELD` verified with real SHA-256 hash (`9a57ed77…`) + salt; dashed amber Bluff rings on Halls 01/02/03/05; crisp `IT READ YOU AS...` debrief. |
+| Desktop `1280×712` | Loss (`SEALED IN`, *Short Reel*) | `REEL #648527` | `C`, Score `335`, Hall `3/6`, Endings `3/5`, Frames `1`. `F` decoy burned (`Flash 2 → 1`, no refund, Right bolted + hidden lock kept). Spoiler-free note (`Stopped at Hall 03 (Reel Vault)...`). |
+| Phone `375×812` | Taps + pointer swipes → Win (`ESCAPED · ECHOED`, *Standard Print*) | `REEL #467952` | `A`, Score `1635`, Hall `6/6`, Endings `3/5`, Frames `0`. Verified `↓` arm/disarm, `← LEFT`, `↑ CENTER` (`+1 Fuse` cache), `→ RIGHT`, button taps, zero horizontal overflow (`360px <= 375px`), crisp legend & reads list. |
 
-*(Initial pass also completed desktop `BOOTH CRACKED` on `REEL #297026` score `2260`, desktop `SEALED IN` on `REEL #237800`, and mobile tap-only `ESCAPED` on `REEL #890584` score `2035`.)*
+*(Minor note: when a prior Room Zero save exists, the Prologue metadata row displays the saved archive summary + Act I Best rather than the fresh `2 Fuses · 9 Frames · 5 Endings` chip row.)*
 
-## What Still Needs a Human Playtest
+### What Still Needs a Human Playtest
 
-- **Difficulty & tell subtlety:** Is the red `LENS` reticle *too* generous on Halls 02–06? Humans should test whether hiding or weakening the reticle (making players deduce the bolt from the trail strip alone, or flickering it only on high confidence) feels smarter and tenser.
-- **Fun & "one more run" loop:** Does baiting `3/3` backfires feel thrilling or too easy to repeat once learned? Tuning `feint` adaptation strength, cache placement, or adding a real countdown timer pressure per hall could raise stakes.
-- **Audio feel:** All 6 synthesized foley cues were checked for syntax and graceful fallback; a human with Sound enabled needs to judge volume balance, pitch, and punchiness on speakers/headphones.
-- **Physical phone touch feel:** Pointer swipes were tested inside an emulated `375×812` browser viewport, not on real iOS Safari / Android Chrome hardware (check scroll lock, rubber-banding, safe-area insets, and accidental diagonal swipes).
-- **Bridge to the rest of NOESIS:** Decide whether future acts should feed Act I's real play patterns (greed for caches, feint habits, reaction tempo) directly into Room Zero / the Bayesian archive, or keep Act I strictly arcade-first.
+- **Bluff readability vs. frustration:** Does the ~50–53% bluff rate feel clever and readable from the `IT READ YOU AS...` debrief, or does it feel too coin-flippy on a player's first blind run?
+- **`BOOTH CRACKED` attainability:** With no Flash refund and `ignoreChance` escalating (`8% / 34% / 56%`), is pulling off `3/3` backfires excitingly rare or too hard to chase outside *Static Gate*?
+- **Grade thresholds & modifier feel:** Check whether `S` / `A` / `B` feels rewarding across all 5 modifiers (especially *Blind Lens* and *Second Take*).
+- **Real mobile hardware & audio:** Test touch swipes, accidental diagonal swipes, safe-area insets, and synthesized foley mix on real iOS Safari / Android Chrome devices with Sound on.
+- **Act II bridge:** Decide whether `ESCAPED · UNREAD` vs. `ESCAPED · ECHOED` and Hall 06's sealed forecast should carry straight into Room Zero / the main psychological archive.
+
+---
+
+## Round 1 Baseline Summary (`31f160f`)
+
+- Built standalone 6-hall Act I projector escape (`src/engine/escape.js`, `src/ui/escape.js`, `tests/escape.test.js`, 6 foley cues, `noesis.act1.v1` storage, desktop + mobile layouts).
+- Caught and fixed `SEALED IN` `undefined` hall name, mismatched `predictDoor` reason label, `pointerdown`/`pointerup` swipe coverage with click suppression, end-card desktop fit, lens crack layering, and mobile single-line Replay Map legend.
+- Verified `37/37` tests and live playthroughs (`BOOTH CRACKED` `REEL #879793`, `SEALED IN` `REEL #143181`, mobile swipe `ESCAPED` `REEL #923723`).
