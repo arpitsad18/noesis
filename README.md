@@ -26,7 +26,7 @@ Before Cycle I begins, you can optionally step into **Room Zero** — a skippabl
 | Instrument | Paradigm | What It Probes |
 | --- | --- | --- |
 | **Tactile Dilemma** | Prospect Theory & Framing | Loss aversion, risk tolerance, and preference reversals across linked **Mirror Pairs** (identical expected value, inverted gain/loss wording spaced 3–5 turns apart). |
-| **Sealed Prediction** | Cryptographic Commitment & Reactance | Whether you stay predictable when a SHA-256 prediction is **Sealed**, **Announced**, or paired with a decoy **Bluff** while the true guess stays locked in the hash. |
+| **Sealed Prediction** | Cryptographic Commitment & Reactance | Whether you stay predictable when a SHA-256 prediction is **Sealed**, when a bet is **Announced** and the sealed call is on whether you take it or flee it, or when a label that may be a **Bluff** sits on top of the guess locked in the hash. |
 | **Entropy Duel** | Shannon's 1953 Mind-Reading Machine | A rapid 14-round binary (`L`/`R`) contest against a variable-order Markov ensemble, exposing alternation bias, streak avoidance, and live Shannon entropy (`bits/move`). |
 | **Trust Game** | Iterated Game Theory | A 5-round interaction (`Entrust ×3`, `Split`, `Take`) against an adaptive counterpart whose decision rule is disclosed after play. |
 | **Ambiguity Vault** | Ellsberg Paradox | Known 50/50 probabilities vs. a veiled 100-marble vessel, with an optional pay-to-peek token (sampling 12 marbles) measuring epistemic curiosity against ambiguity aversion. |

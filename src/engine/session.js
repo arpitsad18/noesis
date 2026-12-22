@@ -370,6 +370,8 @@ export async function ensureCurrentCommitment(session) {
     predictedId: encounter.prediction.predictedId,
     confidence: Number((encounter.prediction.probabilities?.[encounter.prediction.predictedId] ?? encounter.prediction.confidence ?? 0.5).toFixed(4)),
     decoyId: encounter.prediction.decoyId ?? null,
+    // The label said or shown before the choice, sealed alongside the guess.
+    shownId: encounter.publicPrediction?.predictedId ?? null,
     committedAt: Date.now(),
   };
 
@@ -387,9 +389,7 @@ export function getCurrentEncounter(session) {
   if (!session.currentEncounter) return null;
   const clone = JSON.parse(JSON.stringify(session.currentEncounter));
   // Hide raw sealed prediction details until revealed so UI never exposes them prematurely.
-  if (clone.visibility === 'sealed' && !session.lastReveal) {
-    clone.prediction = null;
-  } else if (clone.visibility === 'bluff' && !session.lastReveal) {
+  if (['sealed', 'announced', 'bluff'].includes(clone.visibility) && !session.lastReveal) {
     clone.prediction = null;
   }
   return clone;

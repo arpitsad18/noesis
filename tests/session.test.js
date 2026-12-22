@@ -59,8 +59,8 @@ async function playFullCycle(session, persona) {
       }
     }
 
-    // Verify secret predictions are redacted before reveal for sealed & bluff modes
-    if (enc.visibility === 'sealed' || enc.visibility === 'bluff') {
+    // Verify secret predictions are redacted before reveal in every visibility mode
+    if (['sealed', 'announced', 'bluff'].includes(enc.visibility)) {
       assert.equal(
         enc.prediction,
         null,
@@ -425,4 +425,54 @@ describe('session.js — full multi-persona Cycle I & Cycle II Adversarial simul
     await submitResponse(session, { choice: 'steady' }, { latencyMs: 1100, visitedGlassBox: true });
     assert.equal(getGlassBoxSnapshot(session).telemetry.glassBoxVisits, 4);
   });
+});
+
+describe('announced bets and decoy labels cannot be dodged for a free point', () => {
+  const play = async (habit) => {
+    const points = { announced: [0, 0], bluff: [0, 0] };
+    let spokenDiffers = 0;
+    let labelWasReal = 0;
+    for (let seed = 1; seed <= 120; seed += 1) {
+      const session = createSession({ seed });
+      startCycle(session);
+      while (session.act !== 'monograph') {
+        await ensureCurrentCommitment(session);
+        const enc = getCurrentEncounter(session);
+        if (enc.type === 'entropy_duel') {
+          for (let i = 0; i < 14; i += 1) evaluateEntropyRound(session, i % 3 ? 'L' : 'R');
+        } else if (enc.type === 'trust_game') {
+          for (let i = 0; i < 5; i += 1) evaluateTrustRound(session, 'entrust');
+        }
+        const shown = enc.publicPrediction?.predictedId;
+        const other = enc.options?.find((o) => o.id !== shown)?.id;
+        const choice = shown ? (habit === 'take' ? shown : other) : enc.options?.[0]?.id;
+        const before = session.playerScore;
+        const { evaluation, proof } = await submitResponse(
+          session,
+          enc.type === 'temporal_impulse' ? { rounds: [{ stopRatio: 0.5 }] } : { choice },
+        );
+        if (shown) {
+          points[enc.visibility][0] += session.playerScore - before;
+          points[enc.visibility][1] += 1;
+          assert.equal(proof.payload.shownId, shown, 'the shown label is sealed with the guess');
+          if (enc.visibility === 'announced' && evaluation.predictedId !== shown) spokenDiffers += 1;
+          if (enc.visibility === 'bluff' && evaluation.predictedId === shown) labelWasReal += 1;
+        }
+        advanceEncounter(session);
+      }
+    }
+    return { points, spokenDiffers, labelWasReal };
+  };
+
+  for (const habit of ['take', 'dodge']) {
+    it(`a player who always ${habit}s what is shown wins only some of the time`, async () => {
+      const { points, spokenDiffers, labelWasReal } = await play(habit);
+      for (const [mode, [won, total]] of Object.entries(points)) {
+        const rate = won / total;
+        assert.ok(rate > 0.2 && rate < 0.75, `${mode} win rate for always-${habit}: ${rate}`);
+      }
+      assert.ok(spokenDiffers > 0 && spokenDiffers < points.announced[1]);
+      assert.ok(labelWasReal > 0 && labelWasReal < points.bluff[1]);
+    });
+  }
 });

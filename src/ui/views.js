@@ -189,22 +189,22 @@ function renderEnvelope(encounter) {
   const tag = isBluff
     ? 'Warning · Possible decoy'
     : isAnnounced
-      ? 'Open bet · Prediction shown'
+      ? 'Spoken bet · Real call sealed'
       : 'Sealed before you read this';
 
   const hook =
     encounter.envelopeHook ||
     (isBluff
-      ? 'I even wrote down a decoy for you.'
+      ? 'A label on top, a guess under the wax.'
       : isAnnounced
-        ? 'I am putting my guess on the table. Dare to break it.'
+        ? 'I say my bet out loud. Under the wax: whether you take it, or run.'
         : 'NOESIS already wrote down your answer.');
 
   const pubLine = pub
     ? `<div class="envelope-decoy">${
         isBluff
           ? `Displayed label: <strong>${escapeHtml(pub.label)}</strong>`
-          : `NOESIS bets: <strong>${escapeHtml(pub.label)}</strong>`
+          : `NOESIS says: <strong>${escapeHtml(pub.label)}</strong>`
       }${pub.note ? ` <span style="color:var(--muted);font-size:0.8rem;">— ${escapeHtml(pub.note)}</span>` : ''}</div>`
     : '';
 
@@ -1610,6 +1610,11 @@ export function renderReveal(
           <span class="reveal-metric-label">${reveal.visibility === 'bluff' ? 'Inside the real envelope' : 'NOESIS sealed'}</span>
           <div class="reveal-metric-value" style="font-size:1rem;font-family:var(--font-display);font-weight:600;margin-top:0.25rem;">${escapeHtml(reveal.predictedLabel || reveal.predictedId)}</div>
           <span class="chart-caption" style="display:block;margin-top:0.2rem;">${Math.round((reveal.predictionConfidence ?? 0.5) * 100)}% sure</span>
+          ${
+            reveal.publicPredictedLabel
+              ? `<span class="chart-caption" style="display:block;margin-top:0.2rem;">${reveal.visibility === 'bluff' ? 'Label shown' : 'Said out loud'}: ${escapeHtml(reveal.publicPredictedLabel)}</span>`
+              : ''
+          }
         </div>
         <div class="reveal-duet-card is-player">
           <span class="reveal-metric-label">You chose</span>

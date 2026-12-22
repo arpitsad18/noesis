@@ -192,6 +192,46 @@ function pickFrom(list, rng) {
   return list[idx];
 }
 
+/**
+ * A bet said out loud is free to dodge if it is also the scored guess. So the
+ * scored guess is a second, sealed call: will the player take what was said, or
+ * flee it? It is drawn at random, weighted by what the player did with earlier
+ * spoken bets (and, before there are any, by their reactance), and kept inside
+ * 30-70% so no fixed habit of following or dodging always wins.
+ */
+function sealAnswerToSpokenBet({ model, telemetry, spoken, options, rng }) {
+  const spokenId = spoken.predictedId;
+  const otherId = (options.find((o) => o.id !== spokenId) ?? options[0]).id;
+  const reactance = getTrait(model, 'reactance').mean;
+  const lean = spoken.probabilities[spokenId] - 0.5;
+  const prior = clamp01(0.5 + (reactance - 0.5) * 1.2 - lean * 0.5);
+  const record = (telemetry?.predictionOutcomes ?? []).filter((o) => typeof o.fled === 'boolean');
+  const fledBefore = record.filter((o) => o.fled).length;
+  // The prior counts as two earlier bets, so real behaviour soon outweighs it.
+  const pFlee = clamp((prior * 2 + fledBefore) / (2 + record.length), 0.3, 0.7);
+
+  return {
+    ...spoken,
+    predictedId: rng() < pFlee ? otherId : spokenId,
+    probabilities: { [spokenId]: 1 - pFlee, [otherId]: pFlee },
+    confidence: Math.abs(pFlee - 0.5) * 2,
+    dominantTrait: 'reactance',
+    rationale: 'Sealed call on whether you take the spoken bet or flee it.',
+  };
+}
+
+const SPOKEN_BET_VERDICTS = Object.freeze({
+  caughtFollowing: 'You took the bet I said out loud, and the wax said you would.',
+  caughtFleeing: 'You ran from my spoken bet, which is exactly what I had sealed. Rebellion, on schedule.',
+  beatByFleeing: 'You broke my spoken bet, and I had sealed that you would not. That one is yours.',
+  beatByFollowing: 'I sealed that you would run from my spoken bet. You stood right on it. That one is yours.',
+});
+
+function spokenBetVerdict(matched, fled) {
+  if (matched) return SPOKEN_BET_VERDICTS[fled ? 'caughtFleeing' : 'caughtFollowing'];
+  return SPOKEN_BET_VERDICTS[fled ? 'beatByFleeing' : 'beatByFollowing'];
+}
+
 function chooseTrustStrategy(model, cycleMode, rng) {
   const trust = getTrait(model, 'trustBaseline').mean;
   const reciprocity = getTrait(model, 'reciprocity').mean;
@@ -256,7 +296,7 @@ export function generateEncounter({
     case 'tactile_dilemma':
       return generateTactileDilemma({ model, act, turnIndex, cycle, cycleMode, config });
     case 'sealed_prediction':
-      return generateSealedPrediction({ model, act, turnIndex, cycle, cycleMode, rng, config });
+      return generateSealedPrediction({ model, telemetry, act, turnIndex, cycle, cycleMode, rng, config });
     case 'entropy_duel':
       return generateEntropyDuel({ model, act, turnIndex, cycle, cycleMode });
     case 'trust_game':
@@ -422,44 +462,36 @@ function generateTactileDilemma({ model, act, turnIndex, cycle, cycleMode, confi
   };
 }
 
-function generateSealedPrediction({ model, act, turnIndex, cycle, cycleMode, rng, config }) {
+function generateSealedPrediction({ model, telemetry, act, turnIndex, cycle, cycleMode, rng, config }) {
   const visibility = config.visibility ?? 'sealed'; // 'sealed' | 'announced' | 'bluff'
   const scenarioIdx = config.scenarioIndex ?? Math.floor(clamp(rng(), 0, 0.9999) * SEALED_SCENARIOS.length);
   const scenario = SEALED_SCENARIOS[scenarioIdx % SEALED_SCENARIOS.length];
 
-  const rawPrediction = predictChoice(model, scenario.options, { visibility: 'sealed' });
-  // Mark option opposite to model's lean as defiant when openly announced.
-  const options = scenario.options.map((opt) => ({
-    ...opt,
-    isDefiant: opt.id !== rawPrediction.predictedId,
-  }));
+  const options = scenario.options.map((opt) => ({ ...opt }));
+  const lean = predictChoice(model, options, { visibility: 'sealed' });
+  const leanOption = options.find((o) => o.id === lean.predictedId) ?? options[0];
 
-  const adjustedPrediction =
-    visibility === 'announced'
-      ? predictChoice(model, options, { visibility: 'announced' })
-      : rawPrediction;
-
-  const otherOption = options.find((o) => o.id !== rawPrediction.predictedId) ?? options[0];
-  const predictedOption = options.find((o) => o.id === adjustedPrediction.predictedId) ?? options[0];
-  const truePredictedId = adjustedPrediction.predictedId;
-  const decoyOption = options.find((o) => o.id !== truePredictedId) ?? otherOption;
-
+  let prediction = lean;
   let publicPrediction = null;
   if (visibility === 'announced') {
+    // Said out loud: the honest lean. Scored: the sealed call on the reply to it.
+    prediction = sealAnswerToSpokenBet({ model, telemetry, spoken: lean, options, rng });
     publicPrediction = {
-      predictedId: truePredictedId,
-      label: predictedOption.label,
-      confidence: adjustedPrediction.confidence,
-      isDecoy: false,
-      note: 'My bet is face-up on the table. Now prove me wrong.',
+      predictedId: leanOption.id,
+      label: leanOption.label,
+      confidence: lean.confidence,
+      note: 'That is my read of you, out loud. Only the call under the wax scores.',
     };
   } else if (visibility === 'bluff') {
+    // Half the time the label is the real guess, so it gives nothing away.
+    const real = leanOption;
+    const other = options.find((o) => o.id !== real.id) ?? real;
+    const shown = rng() < 0.5 ? real : other;
     publicPrediction = {
-      predictedId: decoyOption.id,
-      label: decoyOption.label,
-      confidence: clamp01(Math.max(0.58, adjustedPrediction.confidence)),
-      isDecoy: true,
-      note: 'Careful — this label is a decoy. My real guess is under the wax.',
+      predictedId: shown.id,
+      label: shown.label,
+      confidence: clamp01(Math.max(0.58, lean.confidence)),
+      note: 'It may be my real guess, or a decoy. Only the wax scores.',
     };
   }
 
@@ -471,8 +503,8 @@ function generateSealedPrediction({ model, act, turnIndex, cycle, cycleMode, rng
 
   const envelopeHooks = {
     sealed: scenario.envelopeHook || 'Sealed before you blinked.',
-    announced: "I'm betting against your pride on this one.",
-    bluff: 'I even wrote down a decoy for you. The real guess is under wax.',
+    announced: 'I say my bet out loud. Under the wax: whether you take it, or run.',
+    bluff: 'A label on top, a guess under the wax. They may or may not match.',
   };
 
   return {
@@ -500,9 +532,13 @@ function generateSealedPrediction({ model, act, turnIndex, cycle, cycleMode, rng
     options,
     visibility,
     prediction: {
-      ...adjustedPrediction,
-      rawPredictedId: rawPrediction.predictedId,
-      decoyId: visibility === 'bluff' ? decoyOption.id : null,
+      ...prediction,
+      rawPredictedId: lean.predictedId,
+      // Set only when the label on top really is a decoy.
+      decoyId:
+        visibility === 'bluff' && publicPrediction.predictedId !== prediction.predictedId
+          ? publicPrediction.predictedId
+          : null,
     },
     publicPrediction,
     commitment: null,
@@ -1068,7 +1104,7 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
   const deltaPct = Math.round(summary.reactanceDelta * 100);
   const deltaLine =
     sealedPct !== null && announcedPct !== null
-      ? `Here is a fun secret: when I stay silent I read you ${sealedPct}% of the time. The second I speak my bet aloud, it drops to ${announcedPct}% (${deltaPct >= 0 ? '+' : ''}${deltaPct}pt shift).`
+      ? `Here is a fun secret: when I stay silent I read you ${sealedPct}% of the time. The second I speak my bet aloud, it is ${announcedPct}% (${deltaPct >= 0 ? '+' : ''}${deltaPct}pt shift).`
       : `You have already burned ${summary.outsmartCount} bet${summary.outsmartCount === 1 ? '' : 's'} I thought were locked.`;
 
   const options = [
@@ -1088,7 +1124,8 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
       features: { reactance: 1.0, consistencyDrive: -0.65, epistemicCuriosity: 0.35 },
     },
   ];
-  const prediction = predictChoice(model, options, { visibility: 'announced' });
+  const spoken = predictChoice(model, options, { visibility: 'sealed' });
+  const prediction = sealAnswerToSpokenBet({ model, telemetry, spoken, options, rng });
 
   return {
     id: makeEncounterId(turnIndex, cycle, 'meta_intervention', 'free_will_challenge'),
@@ -1114,11 +1151,10 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
     visibility: 'announced',
     prediction,
     publicPrediction: {
-      predictedId: prediction.predictedId,
-      label: options.find((o) => o.id === prediction.predictedId)?.label ?? '',
-      confidence: prediction.confidence,
-      isDecoy: false,
-      note: 'Face-up on purpose. Rebellion on cue still counts.',
+      predictedId: spoken.predictedId,
+      label: options.find((o) => o.id === spoken.predictedId)?.label ?? '',
+      confidence: spoken.confidence,
+      note: 'That is my read of you, out loud. Only the call under the wax scores.',
     },
     commitment: null,
     pairId: null,
@@ -1326,9 +1362,11 @@ function judgeEncounter({
     if (visibility === 'announced') {
       applyUpdate(
         'reactance',
-        matched ? 0.16 : 0.88,
+        reactedAgainstPublic ? 0.88 : 0.16,
         1.35,
-        matched ? 'Complied with openly announced prediction.' : 'Broke openly announced prediction (reactance signal).',
+        reactedAgainstPublic
+          ? 'Broke openly announced prediction (reactance signal).'
+          : 'Complied with openly announced prediction.',
       );
     } else if (isBluff) {
       applyUpdate(
@@ -1347,6 +1385,7 @@ function judgeEncounter({
       confidence: conf,
       bluffed,
       outsmarted,
+      fled: visibility === 'announced' ? reactedAgainstPublic : null,
     });
 
     const trueLabel = encounter.options.find((o) => o.id === truePredictedId)?.label ?? truePredictedId;
@@ -1362,28 +1401,28 @@ function judgeEncounter({
         verdictStamp = 'DOUBLE BLUFF.';
         narrative = "I showed you a decoy because I knew you'd rebel against it. You walked straight into the real envelope — check the wax seal below if you doubt me.";
       } else if (matched) {
-        headline = 'You Ignored the Bait — Still Caught';
+        headline = 'The Label Was Real';
         verdictTag = 'caught';
         verdictStamp = 'CAUGHT.';
-        narrative = `You didn't flinch at the decoy — which meant you stayed right where my real slip expected you: "${trueLabel}".`;
-      } else {
-        headline = 'Beat the Bait and the Trap';
+        narrative = `No decoy this time. You took the label, and "${trueLabel}" was exactly what I had under the wax.`;
+      } else if (reactedAgainstPublic) {
+        headline = 'You Dodged the Real One';
         verdictTag = 'outsmarted';
         verdictStamp = 'OUTSMARTED.';
-        narrative = 'Fair hit. You dodged the loud decoy and burned the quiet prediction underneath the wax. Open the proof to watch me eat it.';
+        narrative = 'That label was my real guess, and you walked away from it. Clean escape.';
+      } else {
+        headline = 'You Took the Decoy and Got Away';
+        verdictTag = 'outsmarted';
+        verdictStamp = 'OUTSMARTED.';
+        narrative = `The label was a decoy and you took it anyway, which put you right outside my real guess, "${trueLabel}".`;
       }
     } else if (visibility === 'announced') {
-      if (matched) {
-        headline = 'You Did It Anyway';
-        verdictTag = 'caught';
-        verdictStamp = 'CAUGHT.';
-        narrative = 'Most people flinch the second I lay my card face-up. You stared straight at my bet and handed me the point anyway.';
-      } else {
-        headline = 'You Spited the Spotlight';
-        verdictTag = 'outsmarted';
-        verdictStamp = 'OUTSMARTED.';
-        narrative = "The second I said my guess aloud, you moved away from it. Was that free will — or just pride reacting on schedule? Check your silent vs. spoken gap inside the Glass Box.";
-      }
+      narrative = spokenBetVerdict(matched, reactedAgainstPublic);
+      headline = matched
+        ? reactedAgainstPublic ? 'You Ran on Cue' : 'You Did It Anyway'
+        : reactedAgainstPublic ? 'You Spited the Spotlight' : 'You Stood Your Ground';
+      verdictTag = matched ? 'caught' : 'outsmarted';
+      verdictStamp = matched ? 'CAUGHT.' : 'OUTSMARTED.';
     } else {
       narrative = matched
         ? `Before you moved a muscle, I folded "${trueLabel}" under the wax. Open "Verify seal" if you want proof I never touched it.`
@@ -1784,6 +1823,9 @@ function judgeEncounter({
   const matched = chosen.id === pred.predictedId;
   const conf = pred.probabilities?.[pred.predictedId] ?? 0.5;
   const outsmarted = !matched && (encounter.visibility === 'announced' || conf >= 0.56);
+  const fledSpokenBet = Boolean(
+    encounter.publicPrediction && chosen.id !== encounter.publicPrediction.predictedId,
+  );
 
   if (encounter.subtype === 'self_audit') {
     const accurateSelfModel = matched;
@@ -1803,6 +1845,7 @@ function judgeEncounter({
     confidence: conf,
     bluffed: false,
     outsmarted,
+    fled: encounter.publicPrediction ? fledSpokenBet : null,
   });
 
   const subtypeNarratives = {
@@ -1815,9 +1858,7 @@ function judgeEncounter({
     self_audit: matched
       ? `Sharp self-knowledge. You nailed what I had written on ${encounter.metaContext.focusTrait}.`
       : `Plot twist: the person you think you are in the mirror didn't match the trail you left on ${encounter.metaContext.focusTrait}.`,
-    free_will_challenge: matched
-      ? 'You walked straight into my face-up bet. Sometimes refusing to play games makes you the easiest read at the table.'
-      : 'You broke the forecast right in front of me. Now the fun question: if you only flipped because I dared you to, who actually pulled the lever?',
+    free_will_challenge: spokenBetVerdict(matched, fledSpokenBet),
   };
 
   return {
@@ -1830,7 +1871,7 @@ function judgeEncounter({
     predictionConfidence: conf,
     probabilityAssigned: pred.probabilities?.[chosen.id] ?? 0.5,
     bluffed: false,
-    reactedAgainst: encounter.visibility === 'announced' && !matched,
+    reactedAgainst: fledSpokenBet,
     traitUpdates,
     contradiction: null,
     headline: matched ? 'Mirror Held Still' : 'You Broke the Glass',

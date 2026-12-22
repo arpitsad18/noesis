@@ -226,7 +226,14 @@ export function recordFramingObservation(
  */
 export function recordPredictionOutcome(
   telemetry,
-  { visibility = 'sealed', predictedCorrect = false, confidence = 0.5, bluffed = false, outsmarted = false } = {},
+  {
+    visibility = 'sealed',
+    predictedCorrect = false,
+    confidence = 0.5,
+    bluffed = false,
+    outsmarted = false,
+    fled = null, // Spoken-bet rounds only: did the player go against what was said?
+  } = {},
 ) {
   const normalizedVisibility =
     visibility === 'announced' || visibility === 'bluff' || visibility === 'sealed' || visibility === 'none'
@@ -239,6 +246,7 @@ export function recordPredictionOutcome(
     confidence: clamp01(Number(confidence)),
     bluffed: Boolean(bluffed),
     outsmarted: Boolean(outsmarted),
+    fled: typeof fled === 'boolean' ? fled : null,
     timestamp: Date.now(),
   };
 

@@ -108,7 +108,7 @@ sequenceDiagram
   Session->>Crypto: "createCommitment(payload, salt)"
   Crypto-->>Session: "{ hash, salt, serialized, algorithm: 'SHA-256' }"
   Session->>Secrets: "Store secret { salt, payload }"
-  Session-->>User: "Render redacted encounter + hash stamp (and decoy if bluff)"
+  Session-->>User: "Render redacted encounter + hash stamp (and spoken bet or label)"
   User->>Session: "submitResponse(responsePayload, telemetrySample)"
   Session->>Crypto: "verifyCommitment(hash, payload, salt)"
   Crypto-->>Session: "boolean (constant-time hex compare)"
@@ -123,7 +123,10 @@ sequenceDiagram
    ```
    Because keys are sorted, `"payload"` deterministically precedes `"salt"`.
 3. `verifyCommitment(hash, payloadObj, salt)` recomputes the digest and verifies equality using a constant-time XOR character comparison (`constantTimeEqual`).
-4. While unrevealed, `getCurrentEncounter(session)` strips `prediction` on `sealed` and `bluff` encounters; `publicPrediction` exposes only the visible guess (`announced`) or decoy (`bluff`).
+4. While unrevealed, `getCurrentEncounter(session)` strips `prediction` on `sealed`, `announced` and `bluff` encounters; `publicPrediction` exposes only the spoken bet (`announced`) or the shown label (`bluff`). Neither one is free to dodge:
+   - `announced`: the spoken bet is NOESIS's honest lean, but the scored guess is a second sealed call on whether the player takes it or flees it, drawn at random with odds weighted by what they did with earlier spoken bets (their reactance before there are any) and held between 30% and 70% (`sealAnswerToSpokenBet`).
+   - `bluff`: the shown label is the real guess half the time and a decoy the other half.
+   The shown label (`shownId`) is part of the committed payload.
 
 ---
 
