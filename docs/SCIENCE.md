@@ -35,8 +35,8 @@ This document maps each implemented mechanism to its peer-reviewed literature, s
 - **Core Finding:** When people perceive that an external observer is predicting, constraining, or steering their behavior, they experience motivational arousal to reassert autonomy — sometimes deliberately choosing against their own baseline preference just to remain unpredictable.
 - **NOESIS Implementation:** The **Sealed Prediction** (`sealed_prediction`) compares accuracy across three visibility regimes:
   1. **Sealed:** Prediction is locked inside a SHA-256 commitment before the player acts, unseen until reveal.
-  2. **Announced:** Prediction is disclosed before the player acts, inviting reactance.
-  3. **Bluff:** A decoy guess is shown while the true prediction is cryptographically sealed inside the commitment.
+  2. **Announced:** NOESIS says its read of the player out loud, inviting reactance. The scored guess is a separate sealed call on whether the player takes that bet or flees it.
+  3. **Bluff:** A label is shown that is the real guess half the time and a decoy the other half, while the true prediction is cryptographically sealed inside the commitment.
 
   The **Reactance Delta** measures `sealedAccuracy - announcedAccuracy`. A positive delta indicates the player is measurably harder to predict when watched than when acting blind. **Meta-Intervention** (`meta_intervention`) encounters also probe this dynamic directly via fourth-wall checks (such as intentional button-position inversion and self-audit challenges).
 - **Simplification:** Showing a decoy guess introduces a one-time strategic deception inside the game frame. NOESIS mitigates this ethically by cryptographically committing to the true guess beforehand, exposing the exact salt and payload immediately afterward, and labeling the bluff mode explicitly on reveal.

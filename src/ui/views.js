@@ -189,22 +189,22 @@ function renderEnvelope(encounter) {
   const tag = isBluff
     ? 'Warning · Possible decoy'
     : isAnnounced
-      ? 'Open bet · Prediction shown'
+      ? 'Spoken bet · Real call sealed'
       : 'Sealed before you read this';
 
   const hook =
     encounter.envelopeHook ||
     (isBluff
-      ? 'I even wrote down a decoy for you.'
+      ? 'A label on top, a guess under the wax.'
       : isAnnounced
-        ? 'I am putting my guess on the table. Dare to break it.'
+        ? 'I say my bet out loud. Under the wax: whether you take it, or run.'
         : 'NOESIS already wrote down your answer.');
 
   const pubLine = pub
     ? `<div class="envelope-decoy">${
         isBluff
           ? `Displayed label: <strong>${escapeHtml(pub.label)}</strong>`
-          : `NOESIS bets: <strong>${escapeHtml(pub.label)}</strong>`
+          : `NOESIS says: <strong>${escapeHtml(pub.label)}</strong>`
       }${pub.note ? ` <span style="color:var(--muted);font-size:0.8rem;">— ${escapeHtml(pub.note)}</span>` : ''}</div>`
     : '';
 
@@ -412,11 +412,11 @@ export function renderPrologue(
 
       <div class="prologue-cta-wrap">
         <div class="prologue-actions">
-          <button type="button" class="btn-primary" data-action="start-fresh">Sit Across the Table</button>
           ${
             hasSaved
-              ? `<button type="button" class="btn-ghost" data-action="resume-session">Resume Game</button>`
-              : ''
+              ? `<button type="button" class="btn-primary" data-action="resume-session">Resume Game</button>
+                 <button type="button" class="btn-ghost" data-action="request-start-over">Start Over</button>`
+              : `<button type="button" class="btn-primary" data-action="start-fresh">Sit Across the Table</button>`
           }
         </div>
         ${
@@ -450,6 +450,24 @@ export function renderPrologue(
     }
   }, 4200);
 
+  function showStartOverConfirm() {
+    let confirmEl = container.querySelector('.start-over-confirm');
+    if (!confirmEl) {
+      confirmEl = document.createElement('div');
+      confirmEl.className = 'inline-confirm start-over-confirm';
+      confirmEl.setAttribute('role', 'alert');
+      confirmEl.innerHTML = `
+        <span>Start over? Your saved game will be erased.</span>
+        <span class="start-over-buttons">
+          <button type="button" class="btn-danger btn-sm" data-action="start-fresh">Erase and start over</button>
+          <button type="button" class="btn-ghost btn-sm" data-action="cancel-start-over">Keep my game</button>
+        </span>
+      `;
+      container.querySelector('.prologue-actions')?.after(confirmEl);
+    }
+    confirmEl.querySelector('[data-action="cancel-start-over"]')?.focus();
+  }
+
   function handleClick(event) {
     const btn = event.target.closest('[data-action]');
     if (!btn) return;
@@ -459,6 +477,15 @@ export function renderPrologue(
       btn.classList.toggle('is-active', next);
       const span = btn.querySelector('span');
       if (span) span.textContent = next ? '♪ Sound: On' : '♪ Sound: Off · Best with sound';
+      return;
+    }
+    if (btn.dataset.action === 'request-start-over') {
+      showStartOverConfirm();
+      return;
+    }
+    if (btn.dataset.action === 'cancel-start-over') {
+      container.querySelector('.start-over-confirm')?.remove();
+      container.querySelector('[data-action="request-start-over"]')?.focus();
       return;
     }
     const signal = {
@@ -884,7 +911,9 @@ function mountTrustGame(container, encounter, { onTrustRound, onSubmit, onTick, 
           ${rowsHtml}
         </div>
 
+        <p class="chart-caption">Your first move decides the point.</p>
         <div class="ledger-actions">${actionsHtml}</div>
+        ${renderEnvelope(encounter)}
         ${
           finished
             ? `<div class="ledger-reveal">All ${totalRounds} rounds locked. Turning over their rule card…</div>`
@@ -1101,7 +1130,7 @@ function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst
   let lastFrame = 0;
   let pulseStep = 0;
   let pauseTimer = null;
-  let message = 'Press Begin (or Space) to expand Ring 1. Bank before it snaps.';
+  let message = 'The point: will you bank early or push it? Press Begin (or Space). Bank before it snaps.';
   const startTime = performance.now();
 
   container.innerHTML = renderInstrumentShell(
@@ -1128,9 +1157,10 @@ function mountTemporalImpulse(container, encounter, { onSubmit, onPulse, onBurst
           <button type="button" class="btn-primary" id="ap-main-btn">Begin Ring 1</button>
         </div>
         <div class="aperture-rounds" id="ap-rounds"></div>
+        ${renderEnvelope(encounter)}
       </div>
     `,
-    'Spacebar or button to expand & bank · Every ring snaps somewhere different'
+    'Point: did you bank early or push it (average 50%, or two snaps)? · Spacebar or button'
   );
 
   const stageEl = container.querySelector('#ap-stage');
@@ -1580,6 +1610,11 @@ export function renderReveal(
           <span class="reveal-metric-label">${reveal.visibility === 'bluff' ? 'Inside the real envelope' : 'NOESIS sealed'}</span>
           <div class="reveal-metric-value" style="font-size:1rem;font-family:var(--font-display);font-weight:600;margin-top:0.25rem;">${escapeHtml(reveal.predictedLabel || reveal.predictedId)}</div>
           <span class="chart-caption" style="display:block;margin-top:0.2rem;">${Math.round((reveal.predictionConfidence ?? 0.5) * 100)}% sure</span>
+          ${
+            reveal.publicPredictedLabel
+              ? `<span class="chart-caption" style="display:block;margin-top:0.2rem;">${reveal.visibility === 'bluff' ? 'Label shown' : 'Said out loud'}: ${escapeHtml(reveal.publicPredictedLabel)}</span>`
+              : ''
+          }
         </div>
         <div class="reveal-duet-card is-player">
           <span class="reveal-metric-label">You chose</span>
@@ -1654,6 +1689,19 @@ export function renderReveal(
       `;
     }
 
+    if (reveal.type === 'trust_game' || reveal.type === 'temporal_impulse') {
+      bodyMetrics += `
+        <p class="reveal-guess">
+          NOESIS ${reveal.proof ? 'sealed' : 'guessed'}: <strong>${escapeHtml(reveal.predictedLabel)}</strong><br />
+          ${reveal.type === 'trust_game' ? 'You opened with' : 'You played'}: <strong>${escapeHtml(reveal.chosenLabel)}</strong>
+        </p>
+      `;
+    }
+
+    const pointHtml = reveal.pointTo
+      ? `<p class="reveal-point ${reveal.pointTo === 'player' ? 'is-player' : 'is-system'}">+1 ${reveal.pointTo === 'player' ? 'You' : 'NOESIS'}</p>`
+      : '';
+
     const humanNotes = Array.isArray(reveal.traitUpdates)
       ? reveal.traitUpdates
           .slice(0, 2)
@@ -1675,6 +1723,7 @@ export function renderReveal(
               }
             </div>
             <h2 class="reveal-title">${escapeHtml(reveal.headline || 'Envelope Unsealed')}</h2>
+            ${pointHtml}
             ${bodyMetrics}
             <p class="reveal-narrative">${escapeHtml(reveal.narrative || '')}</p>
             ${
