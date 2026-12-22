@@ -549,6 +549,8 @@ function buildHall(game, hallIndex) {
     reason: finalPred.reason,
     lensDoor: lens.lensDoor,
     lensIsBluff: lens.isBluff,
+    // A false beam over the previous bolt leaves a double exposure.
+    doubleImage: lens.isBluff && lens.lensDoor === game.hallHistory.at(-1)?.predictedDoor,
     lensHonestProb: lens.honestProb,
     tellLevel: lens.tellLevel,
     cache,
@@ -564,24 +566,21 @@ function buildHall(game, hallIndex) {
   };
 }
 
-/**
- * Compute deterministic hex seal fallback for sync environments (replaced by
- * real Web Crypto SHA-256 in the browser UI via `attachReturnSeal`).
- */
+// A seeded opening wager, independent of the adaptive door predictor.
 function buildReturnForecast(game, hallOneDoor, hallOneBolt) {
   // Forecast whether player repeats their Hall 01 door or breaks away on Hall 06.
   const willBreak = hallOneDoor === 'C' ? game.rng() < 0.62 : game.rng() < 0.55;
   const forecastMode = willBreak ? 'break' : 'repeat';
   const summary =
     forecastMode === 'repeat'
-      ? `Predicted you'd return to ${DOOR_LABELS[hallOneDoor]} at Hall 06.`
-      : `Predicted you'd break away from ${DOOR_LABELS[hallOneDoor]} at Hall 06.`;
+      ? `Opening guess — you'd return to ${DOOR_LABELS[hallOneDoor]} at Hall 06.`
+      : `Opening guess — you'd break away from ${DOOR_LABELS[hallOneDoor]} at Hall 06.`;
   return {
     hallOneDoor,
     hallOneBolt,
     mode: forecastMode,
     summary,
-    sealedAt: Date.now(),
+    sealStatus: 'pending',
     algorithm: 'SHA-256',
     hash: null,
     salt: null,
@@ -591,6 +590,7 @@ function buildReturnForecast(game, hallOneDoor, hallOneBolt) {
       hallOneBolt,
       mode: forecastMode,
       createdAt: 'hall-01',
+      target: 'hall-06-cleared-door',
     },
     verified: null,
     revealed: false,
@@ -607,11 +607,12 @@ export function attachReturnSeal(game, commitment) {
   if (!game?.returnForecast || !commitment?.hash) return;
   game.returnForecast.hash = commitment.hash;
   game.returnForecast.salt = commitment.salt;
-  game.returnForecast.payload = commitment.payload;
+  game.returnForecast.verified = null;
+  game.returnForecast.sealStatus = 'checking';
 }
 
 /**
- * Resolve the Hall 06 forecast when the player steps through Hall 06 (or ends there).
+ * Resolve the Hall 06 forecast only on clearing Hall 06, matching the Hall 01 rule.
  */
 function resolveReturnForecast(game, chosenDoor) {
   const rf = game.returnForecast;
@@ -626,8 +627,8 @@ function resolveReturnForecast(game, chosenDoor) {
     ? 'FORECAST HELD'
     : 'FORECAST BROKEN';
   rf.detail = repeated
-    ? `At Lobby Gate you chose ${DOOR_LABELS[rf.hallOneDoor]}. At The Return you chose ${DOOR_LABELS[chosenDoor]} again.`
-    : `At Lobby Gate you chose ${DOOR_LABELS[rf.hallOneDoor]}. At The Return you broke to ${DOOR_LABELS[chosenDoor]}.`;
+    ? `You cleared Lobby Gate via ${DOOR_LABELS[rf.hallOneDoor]}. You cleared The Return via ${DOOR_LABELS[chosenDoor]} again.`
+    : `You cleared Lobby Gate via ${DOOR_LABELS[rf.hallOneDoor]}. You cleared The Return via ${DOOR_LABELS[chosenDoor]}.`;
 }
 
 /**
@@ -648,6 +649,7 @@ export function createEscapeRun(options = {}) {
     seed,
     rng,
     modifier,
+    modifierId: options.modifierId || null,
     hallNames,
     status: 'playing', // 'playing' | 'won' | 'lost'
     ending: null, // 'escaped_unread' | 'escaped_echoed' | 'booth_cracked' | 'sealed_in' | 'reel_burned'
@@ -695,9 +697,9 @@ export function toggleFeint(game, forceState) {
     return { ok: false, armed: false, reason: 'inactive' };
   }
   const hall = game.currentHall;
-  if (!hall || hall.stunned) {
+  if (!hall || hall.stunned || hall.hadFeintMiss) {
     game.feintArmed = false;
-    return { ok: false, armed: false, reason: 'hall_stunned' };
+    return { ok: false, armed: false, reason: 'hall_unavailable' };
   }
   const next = typeof forceState === 'boolean' ? forceState : !game.feintArmed;
   if (next && game.feints <= 0) {
@@ -785,9 +787,9 @@ export function feintDoor(game, door) {
     return { ok: false, reason: 'invalid_door' };
   }
   const hall = game.currentHall;
-  if (!hall || hall.stunned) {
+  if (!hall || hall.stunned || hall.hadFeintMiss) {
     game.feintArmed = false;
-    return { ok: false, reason: 'hall_stunned' };
+    return { ok: false, reason: 'hall_unavailable' };
   }
   if (hall.boltedDoors.includes(door)) {
     game.feintArmed = false;
@@ -920,10 +922,6 @@ export function stepDoor(game, door) {
     hall.stunned = true; // Remaining unbolted door(s) stay open.
     observeMove(game.predictor, door, hall);
 
-    if (hall.isReturnHall) {
-      resolveReturnForecast(game, door);
-    }
-
     const ev = {
       type: 'blocked',
       hallIndex: hall.index,
@@ -956,17 +954,19 @@ export function stepDoor(game, door) {
   game.frames = Math.max(0, game.frames - 1);
 
   let cachePicked = null;
+  let frameRefunded = false;
   if (hall.cache && !hall.cacheCollected && hall.cache.door === door) {
     hall.cacheCollected = true;
     game.cachesPicked += 1;
     cachePicked = hall.cache.type;
     if (cachePicked === 'fuse') {
       if (game.fuses < game.maxFuses) game.fuses += 1;
-      else game.frames += 1;
+      else frameRefunded = true;
     } else if (cachePicked === 'feint') {
       if (game.feints < game.maxFeints) game.feints += 1;
-      else game.frames += 1;
+      else frameRefunded = true;
     }
+    if (frameRefunded) game.frames += 1;
   }
 
   game.dodges += 1;
@@ -988,12 +988,12 @@ export function stepDoor(game, door) {
 
   // Fix #5: honest, context-accurate clear message (NEVER "bolt missed" if you walked into it!)
   let note;
-  const bluffTag = hall.lensIsBluff && hall.lensDoor ? ' The red lens was a bluff.' : '';
+  const bluffTag = hall.lensIsBluff && hall.lensDoor && !hall.doubleImage ? ' The red lens was a bluff.' : '';
   if (hall.isReturnHall) {
     resolveReturnForecast(game, door);
     note = game.returnForecast?.matched
-      ? `Street air — though you echoed the choice I sealed at Lobby Gate.`
-      : `Street air — and you broke the forecast I sealed at Lobby Gate.`;
+      ? `Street air — though my opening guess held.`
+      : `Street air — and you broke my opening guess.`;
   } else if (hall.hadBlockedHit) {
     note = `Pushed through ${DOOR_LABELS[door]} after taking the slam on ${DOOR_LABELS[hall.predictedDoor]}.`;
   } else if (hall.baitedDoor) {
@@ -1003,8 +1003,9 @@ export function stepDoor(game, door) {
   } else {
     note = `Clean slip through ${DOOR_LABELS[door]}. Real bolt fell on ${DOOR_LABELS[hall.predictedDoor]}.${bluffTag}`;
   }
+  if (hall.doubleImage && hall.lensDoor) note += ' Double image — the lit door was safe.';
   if (cachePicked) {
-    note += ` Grabbed +1 ${cachePicked === 'fuse' ? 'Fuse' : 'Flash'}.`;
+    note += frameRefunded ? ' Full cache — recovered 1 Frame.' : ` Grabbed +1 ${cachePicked === 'fuse' ? 'Fuse' : 'Flash'}.`;
   }
 
   const ev = {
@@ -1126,6 +1127,8 @@ export function getEscapeSnapshot(game) {
           salt: game.returnForecast.revealed ? game.returnForecast.salt : null,
           payload: game.returnForecast.revealed ? game.returnForecast.payload : null,
           algorithm: game.returnForecast.algorithm,
+          sealStatus: game.returnForecast.sealStatus,
+          verified: game.returnForecast.verified,
         }
       : null,
     hall: hall
@@ -1136,7 +1139,9 @@ export function getEscapeSnapshot(game) {
           boltedDoors: [...hall.boltedDoors],
           stunned: hall.stunned,
           baitedDoor: hall.baitedDoor,
-          cache: hall.cache && !hall.cacheCollected ? { ...hall.cache } : null,
+          cache: hall.cache && !hall.cacheCollected ? { door: hall.cache.door, type: hall.cache.type } : null,
+          doubleImage: Boolean(hall.doubleImage && hall.lensDoor && !hall.stunned),
+          hadFeintMiss: hall.hadFeintMiss,
           // Diegetic noisy lens reticle (may be a bluff or hidden on Blind Lens!)
           tellDoor: hall.stunned ? null : hall.lensDoor,
           tellLevel: hall.stunned ? 'none' : hall.tellLevel,
@@ -1145,7 +1150,9 @@ export function getEscapeSnapshot(game) {
           echoBolt: hall.isReturnHall ? game.predictor.hallOneBoltDoor : null,
         }
       : null,
-    lastEvent: game.lastEvent ? { ...game.lastEvent } : null,
+    lastEvent: game.lastEvent?.type === 'feint_missed' && !finished
+      ? { ...game.lastEvent, predictedDoor: undefined }
+      : game.lastEvent ? { ...game.lastEvent } : null,
     trail,
     reads: finished
       ? trail.map((t) => ({
@@ -1174,14 +1181,14 @@ function buildRunSummary(game, buildingReadPct) {
     return {
       title: 'ESCAPED · UNREAD',
       subtitle: 'You beat the beam — and broke the Hall 01 forecast.',
-      note: `Slipped out with ${game.fuses}/${game.maxFuses} fuses and ${game.frames} frames left. Building read accuracy: ${buildingReadPct}%.`,
+      note: `Slipped out with ${game.fuses}/${game.maxFuses} fuses and ${game.frames} frames left. Steps blocked: ${buildingReadPct}%.`,
     };
   }
   if (game.ending === 'escaped_echoed') {
     return {
       title: 'ESCAPED · ECHOED',
-      subtitle: 'You made the street — right where Hall 01 sealed you.',
-      note: `Reached exit with ${game.fuses}/${game.maxFuses} fuses left, but repeated your opening instinct when the doorway returned.`,
+      subtitle: 'You made the street — my opening guess held.',
+      note: `Reached exit with ${game.fuses}/${game.maxFuses} fuses left, and the exit matched my wager.`,
     };
   }
   if (game.ending === 'sealed_in') {
@@ -1201,10 +1208,10 @@ function buildRunSummary(game, buildingReadPct) {
 /**
  * Resolve a swipe vector into an Act I command ('L' | 'C' | 'R' | 'FEINT' | null).
  */
-export function resolveSwipeDirection(dx, dy, threshold = 34) {
+export function resolveSwipeDirection(dx, dy, threshold = 48) {
   const absX = Math.abs(dx);
   const absY = Math.abs(dy);
-  if (Math.max(absX, absY) < threshold) return null;
+  if (Math.max(absX, absY) < Math.max(threshold, Math.min(absX, absY) * 1.6)) return null;
   if (absX >= absY) {
     return dx < 0 ? 'L' : 'R';
   }

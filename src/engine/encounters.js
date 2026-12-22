@@ -562,7 +562,7 @@ function generateEntropyDuel({ act, turnIndex, cycle, cycleMode }) {
     cycleMode,
     eyebrow: `${turnIndex + 1} · The Mind Reader`,
     title: 'Left or Right',
-    subtitle: 'Fourteen fast moves. Try to sound like a fair coin.',
+    subtitle: 'Fourteen moves. Keep my hits at seven or fewer to win the point.',
     prompt: 'Tap LEFT or RIGHT as fast as you like. Every click feeds my pattern machine — let us see if your hands can keep a secret.',
     envelopeHook: 'No single guess here. I read you in real time.',
     targetTraits: ['patternBelief', 'cognitiveReflection', 'reactance'],
@@ -1101,10 +1101,9 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
   // Default / richest confrontation: free_will_challenge
   const sealedPct = summary.sealedAccuracy !== null ? Math.round(summary.sealedAccuracy * 100) : null;
   const announcedPct = summary.announcedAccuracy !== null ? Math.round(summary.announcedAccuracy * 100) : null;
-  const deltaPct = Math.round(summary.reactanceDelta * 100);
   const deltaLine =
     sealedPct !== null && announcedPct !== null
-      ? `Here is a fun secret: when I stay silent I read you ${sealedPct}% of the time. The second I speak my bet aloud, it is ${announcedPct}% (${deltaPct >= 0 ? '+' : ''}${deltaPct}pt shift).`
+      ? `My quiet calls hit ${sealedPct}% of ${summary.sealedCount}. My calls on how you’d answer a spoken bet hit ${announcedPct}% of ${summary.announcedCount}. Different wagers, different odds.`
       : `You have already burned ${summary.outsmartCount} bet${summary.outsmartCount === 1 ? '' : 's'} I thought were locked.`;
 
   const options = [
@@ -1399,7 +1398,7 @@ function judgeEncounter({
         headline = 'Walked Into the Real Envelope';
         verdictTag = 'bluff';
         verdictStamp = 'DOUBLE BLUFF.';
-        narrative = "I showed you a decoy because I knew you'd rebel against it. You walked straight into the real envelope — check the wax seal below if you doubt me.";
+        narrative = "That label was a decoy. You walked straight into the real envelope — check the wax seal below if you doubt me.";
       } else if (matched) {
         headline = 'The Label Was Real';
         verdictTag = 'caught';
@@ -1495,7 +1494,7 @@ function judgeEncounter({
     // People with high alternation or suppressed runs carry high patternBelief.
     const altBias = Math.abs(altRate - 0.5) * 2;
     const predictability = clamp01((accuracy - 0.35) / 0.55);
-    applyUpdate('patternBelief', clamp01(0.25 + 0.5 * predictability + 0.25 * altBias), 1.4, `Parity duel entropy=${entropyDetails.bits.toFixed(2)} bits/move, alt=${Math.round(altRate * 100)}%, maxRun=${maxRun}.`);
+    applyUpdate('patternBelief', clamp01(0.25 + 0.5 * predictability + 0.25 * altBias), 1.4, `L/R balance=${entropyDetails.bits.toFixed(2)} bits, alt=${Math.round(altRate * 100)}%, maxRun=${maxRun}.`);
     applyUpdate('cognitiveReflection', clamp01(1 - predictability * 0.75), 0.75, `Markov ensemble accuracy: ${Math.round(accuracy * 100)}%.`);
     if (st.streakBrokenCount >= 2) {
       applyUpdate('reactance', clamp01(0.55 + st.streakBrokenCount * 0.08), 0.85, `Broke ${st.streakBrokenCount} high-confidence streaks mid-duel.`);
@@ -1519,11 +1518,8 @@ function judgeEncounter({
     const verdictStamp = accuracy >= 0.64 ? 'CAUGHT.' : outsmarted ? 'UNREADABLE.' : matched ? 'READ YOU.' : 'SLIPPED.';
 
     const narrative =
-      accuracy >= 0.64
-        ? `You tried to sound random, and my tables still caught ${st.systemHits} of ${st.history.length} moves. You flipped sides ${Math.round(altRate * 100)}% of the time with a longest streak of ${maxRun} — human hands hate repeating themselves.`
-        : outsmarted
-          ? `Clean noise. My Markov tables got nothing — ${st.systemHits} of ${st.history.length} hits (${entropyDetails.bits.toFixed(2)} bits/move). That is genuinely hard to fake.`
-          : `Close fight: ${st.systemHits} of ${st.history.length} hits, ${Math.round(altRate * 100)}% switches, longest streak ${maxRun}. A fair coin hovers around 50% and 1.00 bits/move.`;
+      `I caught ${st.systemHits} of ${st.history.length} moves. You switched sides ${Math.round(altRate * 100)}% of the time. ` +
+      'Balance counts left and right only. Alternate every tap and you hit 1 bit while handing me the pattern.';
 
     return {
       type: encounter.type,
@@ -1539,7 +1535,7 @@ function judgeEncounter({
       traitUpdates,
       contradiction: null,
       headline,
-      badge: `${entropyDetails.bits.toFixed(2)} bits/move`,
+      badge: `L/R balance · ${entropyDetails.bits.toFixed(2)} bits`,
       verdictTag,
       verdictStamp,
       narrative,

@@ -280,7 +280,7 @@ function deriveArchetype(traits, metrics) {
 
   const candidates = [
     {
-      score: reactance * 1.35 + (metrics.outsmartCount >= 4 ? 0.35 : 0) + (metrics.reactanceDelta > 0.15 ? 0.3 : 0) + (1 - get('conformityBias')) * 0.4,
+      score: reactance * 1.35 + (metrics.outsmartCount >= 4 ? 0.35 : 0) + (1 - get('conformityBias')) * 0.4,
       archetype: 'The Sovereign Counter-Model',
       subtitle: 'You bend away from the frame the moment it announces itself.',
     },
@@ -374,6 +374,9 @@ export function buildMonograph(session) {
   const entropyAcc = entropyEntry?.evaluation?.extra?.systemAccuracy ?? null;
 
   const metrics = {
+    forecastCount: calibration.count,
+    sealedCount: calibration.sealedCount,
+    announcedCount: calibration.announcedCount,
     brierScore: calibration.brierScore,
     logLoss: calibration.logLoss,
     accuracy: calibration.accuracy,
@@ -403,31 +406,11 @@ export function buildMonograph(session) {
   const peakTrait = profile.traits[peakKey];
   const peakPole = peakTrait.mean >= 0.5 ? peakTrait.meta.highLabel : peakTrait.meta.lowLabel;
 
-  const brierText = calibration.count > 0 ? calibration.brierScore.toFixed(3) : '—';
-  const entropyText = entropyBits !== null ? `${entropyBits.toFixed(2)} bits/move` : 'unmeasured';
-  const reactancePct = Math.round(calibration.reactanceDelta * 100);
+  const summary = calibration.count
+    ? `In my margin notes, your loudest tell was ${peakTrait.meta.label} (${peakPole}). Across ${calibration.count} archive forecasts, ${Math.round(calibration.accuracy * 100)}% hit. ` +
+      (entropyBits !== null ? `Your last L/R balance was ${entropyBits.toFixed(2)} bits. Even perfect alternation scores 1 bit.` : '')
+    : 'The envelope ledger is empty. No forecast accuracy to report yet.';
 
-  const summary =
-    `Here is what I kept in my margin notes after watching you play. Your loudest tell was ${peakTrait.meta.label} (${peakPole}, ${Math.round(peakTrait.mean * 100)}%). ` +
-    `Across ${calibration.count} calls, I read you ${Math.round(calibration.accuracy * 100)}% of the time (Brier ${brierText}; 0.250 is a blind coin), ` +
-    `while your rhythm hit ${entropyText}` +
-    (telemetrySummary.framingPairsCount > 0
-      ? ` and flipped ${telemetrySummary.framingReversalsCount} time${telemetrySummary.framingReversalsCount === 1 ? '' : 's'} when the same odds wore a new coat across ${telemetrySummary.framingPairsCount} mirror pair${telemetrySummary.framingPairsCount === 1 ? '' : 's'}.`
-      : '.');
-
-  const calibrationScore = Math.max(0, Math.min(100, Math.round((1 - calibration.brierScore / 0.35) * 100)));
-  const sovereigntyScore = Math.max(
-    0,
-    Math.min(
-      100,
-      Math.round(
-        50 +
-          (0.5 - calibration.accuracy) * 65 +
-          session.outsmartCount * 4 +
-          Math.max(0, calibration.reactanceDelta) * 25,
-      ),
-    ),
-  );
   const winner =
     session.playerScore > session.systemScore
       ? 'player'
@@ -448,8 +431,6 @@ export function buildMonograph(session) {
         : winner === 'system'
           ? 'The Table Read You'
           : 'Dead Heat Across the Felt',
-    calibrationScore,
-    sovereigntyScore,
     statement:
       winner === 'player'
         ? `Fair play. You walked away ahead (${session.playerScore} to ${session.systemScore})${session.outsmartCount > 0 ? `, burning ${seals} on the way` : ''}.`
@@ -463,12 +444,12 @@ export function buildMonograph(session) {
     : null;
 
   let counterfactualNote;
-  if (prevCycle) {
-    const prevAcc = Math.round((prevCycle.metrics?.accuracy ?? 0.5) * 100);
+  if (prevCycle && prevCycle.metrics?.accuracy != null && calibration.count) {
+    const prevAcc = Math.round(prevCycle.metrics.accuracy * 100);
     const curAcc = Math.round(calibration.accuracy * 100);
-    counterfactualNote = `Since Cycle ${prevCycle.cycle} (${prevCycle.archetype}, ${prevAcc}% read rate), Cycle ${session.cycle} (${session.cycleMode}) moved my read to ${curAcc}%. ${curAcc < prevAcc ? 'You learned to stop feeding me your habits.' : 'Even knowing I remember you, your signature kept showing through.'}`;
-  } else if (calibration.sealedCount > 0 && calibration.announcedCount > 0) {
-    counterfactualNote = `The difference between silence and spotlight: I read you at ${Math.round((calibration.sealedAccuracy ?? 0) * 100)}% inside a quiet envelope, versus ${Math.round((calibration.announcedAccuracy ?? 0) * 100)}% once I spoke my bet aloud (${reactancePct >= 0 ? '+' : ''}${reactancePct}pt shift). Being watched changes the hand.`;
+    counterfactualNote = `My running hit rate after Cycle ${prevCycle.cycle} was ${prevAcc}%. Through Cycle ${session.cycle} it’s ${curAcc}%. The archive includes earlier rounds.`;
+  } else if (calibration.sealedCount && calibration.announcedCount) {
+    counterfactualNote = `Silent envelopes hit ${Math.round(calibration.sealedAccuracy * 100)}%. On spoken bets, I called whether you’d take or dodge the bet correctly ${Math.round(calibration.announcedAccuracy * 100)}% of the time.`;
   } else if (telemetrySummary.framingReversalsCount > 0) {
     counterfactualNote = `Change nothing about the math — only change the coat it wears — and your decision flipped. That is how much leverage phrasing quietly holds over instinct.`;
   } else {
@@ -478,8 +459,8 @@ export function buildMonograph(session) {
   const lowestConfKey = profile.uncertainTraits[0];
   const cycleAdvice =
     `Come back for Cycle II (Adversarial) and I keep every line I just learned. I will press straight against ${peakTrait.meta.label} — and probe ${TRAIT_META[lowestConfKey]?.label ?? 'the blind spot I have not cornered yet'}. ` +
-    (entropyBits !== null && entropyBits < 0.96
-      ? 'Stop keeping neat rhythms in the Mind Reader; messy streaks are harder to trap.'
+    (entropyAcc !== null && entropyAcc > 0.5
+      ? 'The Mind Reader caught over half your taps. Try breaking a pattern halfway through.'
       : 'Watch the decoy envelopes next time — defiance on cue is still a pattern.');
 
   let intakeRead = null;

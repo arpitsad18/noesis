@@ -4,7 +4,9 @@
 
 **Live demo:** [https://noesis-one-delta.vercel.app/](https://noesis-one-delta.vercel.app/)
 
-Instead of asking a questionnaire how you *think* you behave, NOESIS puts you inside seven tactile micro-experiments grounded in classic decision theory. It commits to predictions using real SHA-256 hashes before you act, tracks how your choices shift when you know you are being watched, adapts its next question to reduce its own uncertainty, and hands you the full mathematical dossier — doubts, misses, and contradictions included.
+**Act I · Hold the Beam** sends you through six halls. A single red lens may bluff. A double image over the last bolt gives the bluff away. Step into the light or spend a flash and a frame to bait a suspected lock. The opening wager compares the doors you clear in halls 01 and 06. The projector guesses this by chance while its separate bolt predictor adapts to your moves.
+
+**The archive** offers seven tactile games and a dossier of the model’s guesses. Every round pays one point. The dossier describes play in this game. Treat its character sketches as fiction.
 
 ---
 
@@ -27,7 +29,7 @@ Before Cycle I begins, you can optionally step into **Room Zero** — a skippabl
 | --- | --- | --- |
 | **Tactile Dilemma** | Prospect Theory & Framing | Loss aversion, risk tolerance, and preference reversals across linked **Mirror Pairs** (identical expected value, inverted gain/loss wording spaced 3–5 turns apart). |
 | **Sealed Prediction** | Cryptographic Commitment & Reactance | Whether you stay predictable when a SHA-256 prediction is **Sealed**, when a bet is **Announced** and the sealed call is on whether you take it or flee it, or when a label that may be a **Bluff** sits on top of the guess locked in the hash. |
-| **Entropy Duel** | Shannon's 1953 Mind-Reading Machine | A rapid 14-round binary (`L`/`R`) contest against a variable-order Markov ensemble, exposing alternation bias, streak avoidance, and live Shannon entropy (`bits/move`). |
+| **Entropy Duel** | Shannon's 1953 Mind-Reading Machine | A rapid 14-round binary (`L`/`R`) contest against a variable-order Markov ensemble, exposing alternation bias, streak avoidance, and L/R balance (marginal entropy) alongside actual tap hit rate. |
 | **Trust Game** | Iterated Game Theory | A 5-round interaction (`Entrust ×3`, `Split`, `Take`) against an adaptive counterpart whose decision rule is disclosed after play. |
 | **Ambiguity Vault** | Ellsberg Paradox | Known 50/50 probabilities vs. a veiled 100-marble vessel, with an optional pay-to-peek token (sampling 12 marbles) measuring epistemic curiosity against ambiguity aversion. |
 | **Temporal Impulse** | Balloon Analogue Risk Task (BART) | A 4-round expanding ink aperture with stochastic burst thresholds, tracking stop composure and post-burst tilt. |
@@ -39,10 +41,10 @@ Before Cycle I begins, you can optionally step into **Room Zero** — a skippabl
 
 - **Bayesian Latent Vector (12 Traits):** Every tendency (`lossAversion`, `riskTolerance`, `trustBaseline`, `reciprocity`, `ambiguityAversion`, `cognitiveReflection`, `epistemicCuriosity`, `conformityBias`, `reactance`, `temporalPatience`, `consistencyDrive`, `patternBelief`) is tracked as a Gaussian posterior (`mean`, `variance`, `confidence`, `count`). High-weight conflicting evidence triggers innovation-gated variance inflation and logs an explicit contradiction instead of faking certainty.
 - **Variable-Order Markov Ensemble:** Orders `0–3` with recency decay (`0.9`) plus explicit alternation and streak-avoidance detectors, scored prequentially before updating counts.
-- **SHA-256 Commitment Scheme:** Uses Web Crypto (`crypto.subtle.digest`) over lexicographically sorted canonical JSON (`{ payload, salt }`) so predictions are provably locked prior to input and verified client-side with constant-time comparison on reveal.
+- **SHA-256 Commitment Scheme:** Uses Web Crypto (`crypto.subtle.digest`) over lexicographically sorted canonical JSON (`{ payload, salt }`) so you can compare a digest recorded before play with the disclosed wager. The local check cannot independently establish timing.
 - **Active-Learning Director:** Schedules every 12-turn cycle across five acts (`prologue` → `observation` → `hypothesis` → `confrontation` → `monograph`), guaranteeing all 7 archetypes and spaced Mirror Pairs in Cycle I, then maximizing expected variance reduction in Cycle II (`adversarial` or `counterfactual` mode).
 - **Self-Normalized Telemetry:** Response latency is normalized strictly against your own rolling 30-sample median and MAD (median absolute deviation) — never against rigid global millisecond thresholds.
-- **Honest Calibration:** The model grades itself in public using accuracy, **Brier Score**, **Log-Loss**, reliability bins, and **Reactance Delta** (`sealedAccuracy - announcedAccuracy`).
+- **Honest Calibration:** The model grades itself in public using accuracy, **Brier Score**, **Log-Loss**, reliability bins, and the descriptive hit-rate gap between silent and spoken bets. Targets and difficulty vary, so the gap cannot show why choices changed.
 
 For the exact math and protocol diagrams, read [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md). For peer-reviewed citations and limitations, read [docs/SCIENCE.md](./docs/SCIENCE.md).
 
@@ -55,7 +57,7 @@ NOESIS has no backend, no database, no accounts, no cookies, no analytics, and n
 - **100% Client-Side:** Inference, hashing, telemetry normalization, audio synthesis, and Monograph generation execute locally in your browser.
 - **Zero Network Tracking:** Only Google Fonts (`Cormorant Garamond`, `IBM Plex Sans`, `IBM Plex Mono`) are loaded externally by `index.html`; zero third-party scripts or trackers exist.
 - **Inspectable Glass Box:** Open the Glass Box drawer at any point to examine all 12 posterior intervals, calibration bins, contradictions, evidence logs, and storage footprint.
-- **Portable & Erasable:** Export your profile or Act IV Monograph as JSON, print the Monograph dossier directly via `@media print`, or erase all local state (`noesis.state.v1` and Room Zero replay memory `noesis.intake.v1`) with two-step inline confirmation.
+- **Portable & Erasable:** Export your profile or Act IV Monograph as JSON, print the Monograph dossier directly via `@media print`, or erase all local state (`noesis.state.v1`, Room Zero memory `noesis.intake.v1`, Act I records `noesis.act1.v1` and active reel `noesis.reel.v1`) with two-step inline confirmation.
 - **Opt-In Sensory Layer:** Procedural Web Audio starts muted by default, and animations respect `prefers-reduced-motion`.
 
 ---

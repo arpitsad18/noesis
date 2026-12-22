@@ -213,7 +213,7 @@ function renderEnvelope(encounter) {
       <details class="seal-proof-toggle">
         <summary>Verify it didn't cheat</summary>
         <div class="seal-proof-body">
-          Real SHA-256 seal generated inside your browser before you clicked — mathematically impossible to alter afterward.
+          Keep this SHA-256 digest. Compare it with the salt and payload at the reveal.
           <code class="seal-hash">${escapeHtml(c.hash)}</code>
         </div>
       </details>
@@ -383,7 +383,7 @@ function drawVesselCanvas(canvas, { known, peeked, sampleVerdigris = 0, sampleSi
  */
 export function renderPrologue(
   container,
-  { hasSaved = false, savedSummary = null, audioEnabled = false, bestScore = 0, onPlayActOne, onStart, onResume, onSkipToDuel, onToggleAudio } = {}
+  { hasSaved = false, savedSummary = null, audioEnabled = false, bestScore = 0, savedHall = null, onPlayActOne, onStart, onResume, onSkipToDuel, onToggleAudio } = {}
 ) {
   if (!container) return () => {};
 
@@ -407,13 +407,13 @@ export function renderPrologue(
       </div>
       <p class="prologue-subtitle">The projector predicts your escape and bolts the door. Its lens might be lying.</p>
       <p class="prologue-lead">
-        Six halls. Three doors each. Break your own pattern, spend finite decoy flashes wisely, and face the same doorway again at Hall 06.
+        Slip through six halls before the film runs out. Each step costs one frame. A bolt burns two and blows a fuse. Lose the last fuse and you’re trapped.
       </p>
 
       <div class="prologue-cta-wrap">
         <div class="prologue-actions">
           ${hasSaved ? '<button type="button" class="btn-primary" data-action="resume-session">Resume Archive</button>' : ''}
-          <button type="button" class="${hasSaved ? 'btn-ghost' : 'btn-primary'}" data-action="play-act-one">Play Act I</button>
+          <button type="button" class="${hasSaved ? 'btn-ghost' : 'btn-primary'}" data-action="play-act-one">${savedHall ? `Resume Act I · 0${savedHall}` : 'Play Act I'}</button>
         </div>
         <div class="prologue-secondary-row">
           ${hasSaved
@@ -431,7 +431,7 @@ export function renderPrologue(
       ${
         hasSaved && savedSummary
           ? `<div class="prologue-meta"><span>Saved archive: ${escapeHtml(savedSummary)}</span>${bestScore > 0 ? `<span>·</span><span>Act I Best: ${bestScore}</span>` : ''}</div>`
-          : `<div class="prologue-meta"><span>6 Halls</span><span>·</span><span>2 Fuses</span><span>·</span><span>9 Frames</span><span>·</span><span>5 Endings</span>${bestScore > 0 ? `<span>·</span><span>Best: ${bestScore}</span>` : ''}</div>`
+          : `<div class="prologue-meta"><span>6 Halls</span><span>·</span><span>3 Doors</span><span>·</span><span>1 Bolt</span><span>·</span><span>5 Endings</span>${bestScore > 0 ? `<span>·</span><span>Best: ${bestScore}</span>` : ''}</div>`
       }
 
       <p class="privacy-pledge">
@@ -700,12 +700,12 @@ function mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTi
               <div class="duel-meter-bar"><div class="duel-meter-fill" style="width:${(doneCount / total) * 100}%"></div></div>
             </div>
             <div class="duel-meter">
-              <span class="duel-meter-label">Read Rate</span>
+              <span class="duel-meter-label">Tap hit rate</span>
               <span class="duel-meter-value">${doneCount > 0 ? `${acc}%` : '—'}</span>
               <div class="duel-meter-bar"><div class="duel-meter-fill" style="width:${doneCount > 0 ? acc : 0}%;background:${acc >= 58 ? 'var(--vermilion)' : 'var(--verdigris)'}"></div></div>
             </div>
             <div class="duel-meter">
-              <span class="duel-meter-label">Chaos Score</span>
+              <span class="duel-meter-label">L/R Balance</span>
               <span class="duel-meter-value">${entropyBits}${latest ? ' b' : ''}</span>
               <div class="duel-meter-bar"><div class="duel-meter-fill" style="width:${latest ? Math.min(100, Number(latest.runningEntropy) * 100) : 0}%;background:var(--verdigris)"></div></div>
             </div>
@@ -736,7 +736,7 @@ function mountEntropyDuel(container, encounter, { onEntropyRound, onSubmit, onTi
           </div>
         </div>
       `,
-      'Top = your move · Bottom = my guess · 1.00 b = pure coin flip'
+      'Top = your move · Bottom = my guess · 1 bit = equal counts, even if you alternate every tap'
     );
   }
 
@@ -1589,12 +1589,12 @@ export function renderReveal(
       ? `
         <details class="seal-proof-toggle" style="margin-top:1.25rem;">
           <summary class="proof-verified">${
-            proof.verified ? 'Verify seal · ✓ Sealed before you clicked' : 'Verify seal · ✕ Mismatch'
+            proof.verified ? 'Verify seal · ✓ Digest matched' : 'Verify seal · ✕ Mismatch'
           }</summary>
           <div class="seal-proof-body">
             <div><strong class="proof-verified">${
               proof.verified
-                ? '✓ Never altered — SHA-256 verified against salt and canonical payload.'
+                ? '✓ SHA-256 matches the salt and canonical payload.'
                 : '✕ Hash verification mismatch.'
             }</strong></div>
             <div>HASH:<code class="seal-hash">${escapeHtml(proof.hash)}</code></div>
@@ -1629,20 +1629,20 @@ export function renderReveal(
       bodyMetrics = `
         <div class="reveal-metrics">
           <div class="reveal-metric">
-            <span class="reveal-metric-label">Chaos Score</span>
-            <span class="reveal-metric-value">${Number(reveal.extra.entropyBits ?? 0).toFixed(2)} b</span>
+            <span class="reveal-metric-label">L/R Balance</span>
+            <span class="reveal-metric-value">${reveal.extra.entropyBits == null ? '—' : Number(reveal.extra.entropyBits).toFixed(2) + ' b'}</span>
           </div>
           <div class="reveal-metric">
-            <span class="reveal-metric-label">Read Rate</span>
-            <span class="reveal-metric-value">${Math.round((reveal.extra.systemAccuracy ?? 0) * 100)}%</span>
+            <span class="reveal-metric-label">Tap hit rate</span>
+            <span class="reveal-metric-value">${reveal.extra.systemAccuracy == null ? '—' : Math.round(reveal.extra.systemAccuracy * 100) + '%'}</span>
           </div>
           <div class="reveal-metric">
             <span class="reveal-metric-label">Switch Rate</span>
-            <span class="reveal-metric-value">${Math.round((reveal.extra.alternationRate ?? 0) * 100)}%</span>
+            <span class="reveal-metric-value">${reveal.extra.alternationRate == null ? '—' : Math.round(reveal.extra.alternationRate * 100) + '%'}</span>
           </div>
           <div class="reveal-metric">
             <span class="reveal-metric-label">Longest Run</span>
-            <span class="reveal-metric-value">${escapeHtml(reveal.extra.maxRunLength ?? 1)}</span>
+            <span class="reveal-metric-value">${escapeHtml(reveal.extra.maxRunLength ?? '—')}</span>
           </div>
         </div>
       `;

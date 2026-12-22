@@ -262,30 +262,30 @@ export function createGlassBox(drawerEl, callbacks = {}) {
               : ''
           }
           <section class="glassbox-section">
-            <h3>Calibration &amp; Reactance Delta</h3>
-            <p class="chart-caption" style="margin-top:-0.35rem;margin-bottom:0.85rem;">Every prediction is cryptographically sealed before you decide — expand any envelope to audit the math.</p>
+            <h3>Archive forecast record</h3>
+            <p class="chart-caption" style="margin-top:-0.35rem;margin-bottom:0.85rem;">Hit rate ${cal.count ? fmtPct(cal.accuracy) : '—'} · ${cal.count} forecasts. Live tap duels score separately. Spoken bets predict your response to a label. Different targets, difficulty and small unmatched groups mean the gap cannot tell us what caused it.</p>
             <div class="reveal-metrics" style="margin-top:0; border-top:none; padding-top:0.2rem;">
               <div class="reveal-metric">
                 <span class="reveal-metric-label">Brier Score</span>
                 <span class="reveal-metric-value">${cal.count > 0 ? fmtNum(cal.brierScore, 3) : '—'}</span>
               </div>
               <div class="reveal-metric">
-                <span class="reveal-metric-label">Sealed Hit</span>
+                <span class="reveal-metric-label">Silent · ${cal.sealedCount}</span>
                 <span class="reveal-metric-value">${cal.sealedCount > 0 ? fmtPct(cal.sealedAccuracy) : '—'}</span>
               </div>
               <div class="reveal-metric">
-                <span class="reveal-metric-label">Announced</span>
+                <span class="reveal-metric-label">Spoken · ${cal.announcedCount}</span>
                 <span class="reveal-metric-value">${cal.announcedCount > 0 ? fmtPct(cal.announcedAccuracy) : '—'}</span>
               </div>
               <div class="reveal-metric">
-                <span class="reveal-metric-label">Reactance Δ</span>
+                <span class="reveal-metric-label">Silent − spoken</span>
                 <span class="reveal-metric-value">${cal.sealedCount > 0 && cal.announcedCount > 0 ? escapeHtml(deltaPct) : '—'}</span>
               </div>
             </div>
             <div class="calibration-chart" style="margin-top:0.85rem;">
               ${renderCalibrationSvg(cal)}
             </div>
-            <p class="chart-caption">Dashed verdigris line indicates perfect calibration (0.250 Brier equals random coin-flipping). ${verifiedCount}/${proofs.length} SHA-256 proofs verified · ${pendingCount} active seal${pendingCount === 1 ? '' : 's'}.</p>
+            <p class="chart-caption">The dashed line marks confidence equal to hit rate. Brier measures squared error. Lower is better. Always predicting a 50% chance of a hit scores 0.250. ${verifiedCount}/${proofs.length} SHA-256 proofs verified · ${pendingCount} active seal${pendingCount === 1 ? '' : 's'}.</p>
           </section>
 
           <section class="glassbox-section">
@@ -321,7 +321,7 @@ export function createGlassBox(drawerEl, callbacks = {}) {
             confirmErase
               ? `
                 <div class="inline-confirm" role="alert">
-                  <span>Permanently wipe local model &amp; history?</span>
+                  <span>Erase the archive, Room Zero memory, Act I reel and records?</span>
                   <span style="display:inline-flex; gap:0.5rem;">
                     <button type="button" class="btn-danger btn-sm" data-action="confirm-erase">Confirm Erase</button>
                     <button type="button" class="btn-ghost btn-sm" data-action="cancel-erase">Cancel</button>

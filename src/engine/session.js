@@ -739,7 +739,7 @@ export function startNextCycle(session, mode = 'adversarial') {
  * Returns (and caches if missing) the current bespoke Act IV Monograph.
  */
 export function getMonograph(session) {
-  if (!session.monograph) {
+  if (session.monograph?.metrics?.forecastCount == null) {
     session.monograph = buildMonograph(session);
   }
   return JSON.parse(JSON.stringify(session.monograph));

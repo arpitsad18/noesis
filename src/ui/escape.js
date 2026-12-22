@@ -14,6 +14,7 @@
  */
 
 import { DOOR_LABELS, DOORS, ENDING_KEYS, resolveSwipeDirection } from '../engine/escape.js';
+import { canonicalStringify } from '../engine/crypto.js';
 import { escapeHtml } from './glassbox.js';
 
 function prefersReducedMotion() {
@@ -114,7 +115,7 @@ function renderDoorCard(door, snap) {
   const ariaParts = [`${dirLabel} door`];
   if (isBolted) ariaParts.push('bolted shut');
   else if (isSafe) ariaParts.push('open and safe');
-  else if (isTell) ariaParts.push('projector scan reticle visible');
+  else if (isTell) ariaParts.push(hall.doubleImage ? 'double image, safe to step through' : 'single lens, possible bluff');
   if (isEchoDoor) ariaParts.push('same door you took in Hall 01');
   if (cache && !isBolted) ariaParts.push(`contains ${cache.type === 'fuse' ? 'fuse' : 'flash'} cache`);
   if (snap.feintArmed && !isBolted && !hall.stunned) ariaParts.push('throw decoy flash');
@@ -140,7 +141,8 @@ function renderDoorCard(door, snap) {
 
   const reticle = isTell
     ? `<span class="esc-tell-reticle" aria-hidden="true"></span>
-       <span class="esc-tell-pip" aria-hidden="true">LENS</span>`
+       ${hall.doubleImage ? '<span class="esc-tell-reticle esc-double" aria-hidden="true"></span>' : ''}
+       <span class="esc-tell-pip" aria-hidden="true">${hall.doubleImage ? 'DOUBLE' : 'LENS'}</span>`
     : '';
 
   const boltBars = isBolted
@@ -252,13 +254,24 @@ function renderReadsList(reads) {
   `;
 }
 
+function sealLabel(rf) {
+  if (rf.verified === true) return 'SHA-256 verified';
+  if (rf.verified === false) return 'Seal mismatch';
+  if (rf.sealStatus === 'unavailable') return 'Unsealed · check unavailable';
+  return 'Checking seal…';
+}
+
+function waiting(snap) {
+  return snap.isReturnHall && ['pending', 'checking'].includes(snap.returnForecast?.sealStatus);
+}
+
 function renderForecastCard(rf) {
   if (!rf || !rf.revealed) return '';
   const proofDetails = rf.hash
     ? `<details class="esc-rf-proof">
-         <summary>${rf.verified === false ? 'Seal mismatch' : 'Verify Hall 01 seal'}</summary>
+         <summary>Hall 01 digest and exact SHA-256 input</summary>
          <code>${escapeHtml(rf.hash)}</code>
-         ${rf.salt ? `<code class="esc-rf-salt">salt: ${escapeHtml(rf.salt)}</code>` : ''}
+         <code class="esc-rf-salt">${escapeHtml(canonicalStringify({ payload: rf.payload, salt: rf.salt }))}</code>
        </details>`
     : '';
 
@@ -266,7 +279,7 @@ function renderForecastCard(rf) {
     <div class="esc-rf-box${rf.matched ? ' is-held' : ' is-broken'}">
       <div class="esc-rf-top">
         <span class="esc-rf-verdict">${escapeHtml(rf.verdict || 'RETURN FORECAST')}</span>
-        <span class="esc-rf-meta">SEALED AT HALL 01</span>
+        <span class="esc-rf-meta">${sealLabel(rf)}</span>
       </div>
       <p class="esc-rf-detail">${escapeHtml(rf.summary || '')} ${escapeHtml(rf.detail || '')}</p>
       ${proofDetails}
@@ -274,7 +287,7 @@ function renderForecastCard(rf) {
   `;
 }
 
-function renderEndScreen(snap) {
+function renderEndScreen(snap, hasArchive) {
   const won = snap.status === 'won';
   const cracked = snap.ending === 'booth_cracked';
   const summary = snap.summary || { title: won ? 'ESCAPED' : 'SEALED IN', subtitle: '', note: '' };
@@ -322,7 +335,7 @@ function renderEndScreen(snap) {
       <div class="esc-end-links">
         <button type="button" class="btn-quiet" data-esc-action="open-room-zero">Room Zero</button>
         <span aria-hidden="true">·</span>
-        <button type="button" class="btn-quiet" data-esc-action="open-duel">Full Archive</button>
+        <button type="button" class="btn-quiet" data-esc-action="open-duel">${hasArchive ? 'Resume Archive' : 'Open Duel'}</button>
       </div>
     </div>
   `;
@@ -335,6 +348,7 @@ export function renderEscapeAct(
   container,
   initialSnapshot,
   {
+    hasArchive = false,
     onDoorAction,
     onToggleFeint,
     onReplayFresh,
@@ -355,6 +369,10 @@ export function renderEscapeAct(
   let activeSwipeLabel = '';
 
   function renderFrame() {
+    const focused = document.activeElement;
+    const previous = container.contains(focused) ? focused.dataset : null;
+    const notesFocused = focused.matches?.('.esc-rules summary');
+    const rulesOpen = container.querySelector('.esc-rules')?.open;
     const isPlaying = snap.status === 'playing';
     const ev = snap.lastEvent;
     const evKey = ev ? `${ev.hallIndex}:${ev.type}:${ev.door}:${snap.frames}:${snap.backfires}` : null;
@@ -381,30 +399,26 @@ export function renderEscapeAct(
            </svg>`
         : '';
 
-    const statusLine = !ev
-      ? `${snap.modifier?.shortDesc || 'Reach Hall 06.'} The red lens scans — sometimes it lies.`
-      : ev.note;
-
-    const statusTag = !ev
-      ? `HALL 01 · ${snap.modifier?.label || 'READY'}`
-      : `${ev.headline}`;
-
-    const echoBanner =
-      isPlaying && snap.isReturnHall
-        ? `<div class="esc-echo-banner">SAME DOORS AS LOBBY GATE · FORECAST SEALED</div>`
-        : '';
-
-    const sealBadge =
-      snap.returnForecast && !snap.returnForecast.revealed
-        ? `<span class="esc-sealed-dot" title="A forecast for Hall 06 is sealed">● H6 SEALED</span>`
-        : '';
+    const statusLine = snap.feintArmed
+      ? 'Aim at the bolt. Spend 1 flash + 1 frame. Hit and the other doors open. Miss or get ignored and one stays trapped.'
+      : ev?.note || 'Tap a door to advance. A single lens may bluff. A double image gives the bluff away — step into it.';
+    const statusTag = snap.feintArmed ? 'DECOY ARMED' : ev?.headline || 'SLIP THE BOLT';
+    const rf = snap.returnForecast;
+    const echoBanner = isPlaying && snap.isReturnHall
+      ? '<div class="esc-echo-banner">H1 marks your first exit · Only the door you clear counts</div>'
+      : '';
+    const sealBadge = rf && isPlaying
+      ? `<span class="esc-sealed-dot" role="status">H6 guess · ${sealLabel(rf)}</span>`
+      : '';
+    const hold = waiting(snap);
 
     const bodyHtml = isPlaying
       ? `
         <div class="esc-stage${snap.feintArmed ? ' is-feint-armed' : ''}${snap.isReturnHall ? ' is-return-hall' : ''}" data-esc-swipe="true">
           <div class="esc-corridor-lines" aria-hidden="true"></div>
           ${echoBanner}
-          <div class="esc-doors">
+          ${hold ? '<div class="esc-echo-banner">Checking the opening guess…</div>' : ''}
+          <div class="esc-doors" ${hold ? 'inert' : ''}>
             ${DOORS.map((d) => renderDoorCard(d, snap)).join('')}
           </div>
           ${crackedOverlay}
@@ -412,6 +426,7 @@ export function renderEscapeAct(
         </div>
 
         <div class="esc-status-bar${ev ? ` is-${ev.type}` : ''}" role="status" aria-live="polite">
+          ${snap.hall.doubleImage && !snap.feintArmed ? '<strong class="esc-tip">DOUBLE · The lens echoes the last bolt. Step into the light.</strong>' : ''}
           <span class="esc-status-tag">${escapeHtml(statusTag)}</span>
           <span class="esc-status-text">${escapeHtml(statusLine)}</span>
         </div>
@@ -422,15 +437,15 @@ export function renderEscapeAct(
             class="esc-feint-btn${snap.feintArmed ? ' is-armed' : ''}"
             data-esc-action="toggle-feint"
             aria-pressed="${String(snap.feintArmed)}"
-            ${snap.feints <= 0 || snap.hall.stunned ? 'disabled' : ''}
+            ${hold || snap.feints <= 0 || snap.hall.stunned || snap.hall.hadFeintMiss ? 'disabled' : ''}
           >
-            <span class="esc-feint-btn-main">${snap.feintArmed ? 'DECOY ARMED — PICK DOOR' : 'FEINT DECOY (NO REFUND)'}</span>
+            <span class="esc-feint-btn-main">${snap.feintArmed ? 'DECOY ARMED — PICK DOOR' : 'DECOY · 1 FLASH + 1 FRAME'}</span>
             <span class="esc-feint-btn-sub">${
               snap.hall.stunned
                 ? 'BOLT SPENT · PICK OPEN DOOR'
                 : snap.feints <= 0
                   ? 'NO FLASHES LEFT'
-                  : 'SWIPE ↓ · KEY F'
+                  : snap.hall.hadFeintMiss ? 'DECOY SPENT · CHOOSE A DOOR' : 'SWIPE ↓ · KEY F'
             }</span>
           </button>
 
@@ -441,7 +456,7 @@ export function renderEscapeAct(
       `
       : `
         ${crackedOverlay}
-        ${renderEndScreen(snap)}
+        ${renderEndScreen(snap, hasArchive)}
       `;
 
     const framesLow = snap.frames <= 3;
@@ -455,7 +470,7 @@ export function renderEscapeAct(
         </div>
         <div class="esc-hud-meters">
           <div class="esc-meter" title="Fuses remaining (a bolt costs 1 Fuse and 2 Frames)">
-            <span class="esc-meter-lbl">FUSES</span>
+            <span class="esc-meter-lbl">FUSES <span class="sr-only">${snap.fuses}</span></span>
             <span class="esc-pips">${renderFusePips(snap.fuses, snap.maxFuses)}</span>
           </div>
           <div class="esc-meter${framesLow ? ' is-urgent' : ''}" title="Film frames remaining">
@@ -463,11 +478,11 @@ export function renderEscapeAct(
             <strong class="esc-meter-num">${String(snap.frames).padStart(2, '0')}</strong>
           </div>
           <div class="esc-meter" title="Finite decoy flashes (no refund)">
-            <span class="esc-meter-lbl">FLASH</span>
+            <span class="esc-meter-lbl">FLASH <span class="sr-only">${snap.feints}</span></span>
             <span class="esc-pips">${renderFeintPips(snap.feints, snap.maxFeints)}</span>
           </div>
           <div class="esc-meter" title="Bait 3 bolts to shatter the booth">
-            <span class="esc-meter-lbl">BREAKER</span>
+            <span class="esc-meter-lbl">BREAKER <span class="sr-only">${snap.backfires}</span></span>
             <span class="esc-pips">${renderBreakerPips(snap.backfires, snap.backfireTarget)}</span>
           </div>
         </div>
@@ -475,7 +490,7 @@ export function renderEscapeAct(
     `;
 
     container.innerHTML = `
-      <section class="projector-room esc-room view-enter" aria-label="Act I: Hold the Beam escape game">
+      <section class="projector-room esc-room${previous ? '' : ' view-enter'}" aria-label="Act I: Hold the Beam escape game">
         <div class="projector-assembly esc-assembly">
           <div class="projector-roller" aria-hidden="true"></div>
           <div class="projector-screen-wrap">
@@ -491,19 +506,34 @@ export function renderEscapeAct(
           <div class="projector-bottom-slat" aria-hidden="true"></div>
         </div>
         <div class="esc-footer-hint">
-          <span>Keys: ← ↑ → doors · F / ↓ feint · R replay</span>
+          <span>${isPlaying ? '← ↑ → step · F / ↓ decoy · R restart' : 'R · Play again'}</span>
+          ${isPlaying ? `<button type="button" class="btn-quiet" data-esc-action="replay-fresh">Restart Act I</button>
           <span class="esc-footer-links">
             <button type="button" class="btn-quiet" data-esc-action="open-room-zero">Room Zero</button>
             <span aria-hidden="true">·</span>
-            <button type="button" class="btn-quiet" data-esc-action="open-duel">Full Archive</button>
-          </span>
+            <button type="button" class="btn-quiet" data-esc-action="open-duel">${hasArchive ? 'Resume Archive' : 'Open Duel'}</button>
+          </span>` : ''}
         </div>
+        ${isPlaying ? `<details class="esc-rules" ${rulesOpen ? 'open' : ''}>
+          <summary>Projectionist’s notes · How to escape</summary>
+          <p>Clear six halls. A clear costs one frame. A bolt costs two frames and a fuse, then the other doors open. Caches refill supplies. Watch for repeated moves — the projector learns them.</p>
+          <p>One red lens may lie. A double image over the last bolt always betrays a bluff. Step there safely. After each hall the strip records the bolt.</p>
+          <p>Arm a decoy once per hall, then flash the suspected bolt. Three successful baits crack the booth. Later flashes are easier to ignore. Miss and the decoy door shuts with a second bolt hidden elsewhere.</p>
+          <p>At Hall 01 the projector makes a chance wager on whether your Hall 06 exit will match. Beating it earns a bonus. Both exits win.</p>
+          <code class="esc-digest">${rf?.verified ? escapeHtml(rf.hash) : ''}</code>
+        </details>` : ''}
       </section>
     `;
 
-    if (!isPlaying) {
-      const replayBtn = container.querySelector('[data-esc-action="replay-fresh"]');
-      replayBtn?.focus({ preventScroll: true });
+    let target;
+    if (!isPlaying) target = container.querySelector('[data-esc-action="replay-fresh"]');
+    else if (notesFocused) target = container.querySelector('.esc-rules summary');
+    else if (previous?.door) target = container.querySelector(`[data-door="${previous.door}"]:enabled`);
+    else if (previous?.escAction && previous.escAction !== 'replay-fresh') {
+      target = container.querySelector(`[data-esc-action="${previous.escAction}"]:enabled`);
+    }
+    if (!isDrawerOpen() && (previous || focused === document.body || !isPlaying)) {
+      (target || container.querySelector('[data-door]:enabled'))?.focus({ preventScroll: true });
     }
   }
 
@@ -517,7 +547,7 @@ export function renderEscapeAct(
     if (swipeHintTimer !== null) window.clearTimeout(swipeHintTimer);
     swipeHintTimer = window.setTimeout(() => {
       activeSwipeLabel = '';
-      badge?.classList.remove('is-visible');
+      container.querySelector('.esc-swipe-badge')?.classList.remove('is-visible');
     }, 420);
   }
 
@@ -528,19 +558,19 @@ export function renderEscapeAct(
   }
 
   function triggerDoor(door) {
-    if (snap.status !== 'playing') return;
+    if (snap.status !== 'playing' || waiting(snap)) return;
     const next = onDoorAction?.(door);
     if (next) applySnapshot(next);
   }
 
   function triggerFeintToggle() {
-    if (snap.status !== 'playing') return;
+    if (snap.status !== 'playing' || waiting(snap)) return;
     const next = onToggleFeint?.();
     if (next) applySnapshot(next);
   }
 
   function handleClick(event) {
-    if (suppressNextClick) {
+    if (suppressNextClick && event.detail !== 0) {
       suppressNextClick = false;
       event.preventDefault();
       event.stopPropagation();
@@ -586,6 +616,11 @@ export function renderEscapeAct(
   }
 
   function handlePointerDown(event) {
+    if (event.isPrimary === false) {
+      swipeStart = null;
+      suppressNextClick = true;
+      return;
+    }
     suppressNextClick = false;
     if (snap.status !== 'playing') return;
     if (event.button && event.button !== 0) return;
@@ -596,6 +631,13 @@ export function renderEscapeAct(
       y: event.clientY,
       time: performance.now(),
     };
+  }
+
+  function handlePointerMove(event) {
+    if (swipeStart?.id !== event.pointerId) return;
+    if (Math.hypot(event.clientX - swipeStart.x, event.clientY - swipeStart.y) > 12) {
+      suppressNextClick = true;
+    }
   }
 
   function handlePointerUp(event) {
@@ -611,13 +653,9 @@ export function renderEscapeAct(
 
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    const cmd = resolveSwipeDirection(dx, dy, 34);
-    if (!cmd) return;
-
-    suppressNextClick = true;
-    window.setTimeout(() => {
-      suppressNextClick = false;
-    }, 120);
+    if (Math.hypot(dx, dy) > 12) suppressNextClick = true;
+    const cmd = resolveSwipeDirection(dx, dy);
+    if (!cmd || performance.now() - start.time > 650 || isDrawerOpen()) return;
 
     if (cmd === 'FEINT') {
       showSwipeHint('↓ FEINT');
@@ -633,12 +671,19 @@ export function renderEscapeAct(
   }
 
   function handleKeyDown(event) {
-    if (isDrawerOpen()) return;
+    if (event.defaultPrevented || event.isComposing || isDrawerOpen()) return;
+    if (event.target.isContentEditable || event.target.matches?.('input, textarea, select')) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key;
+    if (event.repeat) {
+      if (key === 'Enter' || key === ' ' || key.startsWith('Arrow')) event.preventDefault();
+      return;
+    }
+    if (key === 'Enter' || key === ' ') return; // Native button and disclosure activation.
+    if (event.target !== document.body && !container.contains(event.target)) return;
 
     if (snap.status !== 'playing') {
-      if (key === 'r' || key === 'R' || key === 'Enter') {
+      if (key === 'r' || key === 'R') {
         event.preventDefault();
         const next = onReplayFresh?.();
         if (next) applySnapshot(next);
@@ -669,6 +714,7 @@ export function renderEscapeAct(
   container.addEventListener('pointerover', handlePointerEnter, { passive: true });
   container.addEventListener('pointerout', handlePointerLeave, { passive: true });
   container.addEventListener('pointerdown', handlePointerDown, { passive: true });
+  window.addEventListener('pointermove', handlePointerMove, { passive: true });
   window.addEventListener('pointerup', handlePointerUp, { passive: true });
   window.addEventListener('pointercancel', handlePointerCancel, { passive: true });
   window.addEventListener('keydown', handleKeyDown);
@@ -676,7 +722,14 @@ export function renderEscapeAct(
   renderFrame();
 
   return {
-    update: applySnapshot,
+    updateSeal(next) {
+      if (waiting(snap)) return applySnapshot(next);
+      snap = next;
+      const badge = container.querySelector('.esc-sealed-dot');
+      const digest = container.querySelector('.esc-digest');
+      if (digest && snap.returnForecast.verified) digest.textContent = snap.returnForecast.hash;
+      if (badge) badge.textContent = `H6 guess · ${sealLabel(snap.returnForecast)}`;
+    },
     destroy() {
       if (swipeHintTimer !== null) window.clearTimeout(swipeHintTimer);
       onCardBlur?.();
@@ -684,6 +737,7 @@ export function renderEscapeAct(
       container.removeEventListener('pointerover', handlePointerEnter);
       container.removeEventListener('pointerout', handlePointerLeave);
       container.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
       window.removeEventListener('keydown', handleKeyDown);

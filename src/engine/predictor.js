@@ -493,7 +493,13 @@ export function predictChoice(model, optionFeatures = [], context = {}) {
  * Supports `{ predictedCorrect, confidence/probability, visibility }`.
  */
 export function computeCalibrationStats(predictions = []) {
-  const list = Array.isArray(predictions) ? predictions : [];
+  // A tap duel is scored as a game point after the sequence. Its retrospective
+  // accuracy is not a probability forecast. Skip older unsealed rounds too.
+  const list = (Array.isArray(predictions) ? predictions : []).filter(item =>
+    item?.visibility !== 'none' && item?.type !== 'entropy_duel' &&
+    Number.isFinite(item?.probability ?? item?.confidence) &&
+    typeof (item.predictedCorrect ?? item.correct ?? item.matched) === 'boolean'
+  );
   const count = list.length;
 
   const emptyBins = Array.from({ length: 5 }, (_, index) => {
@@ -505,18 +511,18 @@ export function computeCalibrationStats(predictions = []) {
       low,
       high,
       count: 0,
-      meanConfidence: 0,
-      empiricalAccuracy: 0,
-      gap: 0,
+      meanConfidence: null,
+      empiricalAccuracy: null,
+      gap: null,
     };
   });
 
   if (count === 0) {
     return {
       count: 0,
-      accuracy: 0,
-      brierScore: 0,
-      logLoss: 0,
+      accuracy: null,
+      brierScore: null,
+      logLoss: null,
       bins: emptyBins,
       sealedAccuracy: null,
       announcedAccuracy: null,
@@ -524,7 +530,7 @@ export function computeCalibrationStats(predictions = []) {
       sealedCount: 0,
       announcedCount: 0,
       bluffCount: 0,
-      reactanceDelta: 0,
+      reactanceDelta: null,
     };
   }
 
@@ -587,7 +593,7 @@ export function computeCalibrationStats(predictions = []) {
   const reactanceDelta =
     sealedAccuracy !== null && announcedAccuracy !== null
       ? Number((sealedAccuracy - announcedAccuracy).toFixed(4))
-      : 0;
+      : null;
 
   return {
     count,

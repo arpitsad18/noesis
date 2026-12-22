@@ -110,7 +110,7 @@ export function renderMonograph(container, monograph, handlers = {}) {
   const receipts = Array.isArray(monograph.receipts) ? monograph.receipts : [];
 
   const reactanceText =
-    m.sealedAccuracy !== null && m.announcedAccuracy !== null
+    m.reactanceDelta != null
       ? `${m.reactanceDelta >= 0 ? '+' : ''}${Math.round((m.reactanceDelta ?? 0) * 100)} pt`
       : '—';
 
@@ -183,14 +183,12 @@ export function renderMonograph(container, monograph, handlers = {}) {
 
           <div class="monograph-verdict">
             <div class="monograph-verdict-col">
-              <span class="monograph-stat-label">System Calibration</span>
-              <div class="monograph-stat-value">${escapeHtml(v.calibrationScore ?? 0)}<span style="font-size:0.85rem;color:var(--muted)"> / 100</span></div>
-              <div class="chart-caption" style="margin-top:0.2rem;">Score ${escapeHtml(v.systemScore ?? 0)} · ${fmtPct(m.accuracy)} accuracy</div>
+              <span class="monograph-stat-label">NOESIS points</span>
+              <div class="monograph-stat-value">${escapeHtml(v.systemScore ?? 0)}</div>
             </div>
             <div class="monograph-verdict-col">
-              <span class="monograph-stat-label">Player Sovereignty</span>
-              <div class="monograph-stat-value">${escapeHtml(v.sovereigntyScore ?? 0)}<span style="font-size:0.85rem;color:var(--muted)"> / 100</span></div>
-              <div class="chart-caption" style="margin-top:0.2rem;">Score ${escapeHtml(v.playerScore ?? 0)} · ${escapeHtml(v.outsmartCount ?? 0)} outsmarts</div>
+              <span class="monograph-stat-label">Your points</span>
+              <div class="monograph-stat-value">${escapeHtml(v.playerScore ?? 0)}</div>
             </div>
           </div>
           <p class="chart-caption" style="margin-top:1rem;"><strong>${escapeHtml(v.label || '')}</strong> — ${escapeHtml(v.statement || '')}</p>
@@ -202,11 +200,11 @@ export function renderMonograph(container, monograph, handlers = {}) {
             <span class="monograph-stat-value">${fmtNum(m.brierScore, 3)}</span>
           </div>
           <div class="monograph-stat">
-            <span class="monograph-stat-label">Entropy Rate</span>
+            <span class="monograph-stat-label">L/R Balance</span>
             <span class="monograph-stat-value">${escapeHtml(entropyText)}</span>
           </div>
           <div class="monograph-stat">
-            <span class="monograph-stat-label">Reactance Δ</span>
+            <span class="monograph-stat-label">Silent − spoken</span>
             <span class="monograph-stat-value">${escapeHtml(reactanceText)}</span>
           </div>
           <div class="monograph-stat">
@@ -215,6 +213,9 @@ export function renderMonograph(container, monograph, handlers = {}) {
           </div>
         </section>
 
+        <p class="chart-caption">Latest tap hit rate ${fmtPct(m.entropySystemAccuracy)} · L/R balance measures counts only.
+          Archive hit rate ${fmtPct(m.accuracy)} across ${m.forecastCount} forecasts. Lower Brier means less error. Always assigning 50% to a hit scores 0.250.
+          The gap compares ${m.sealedCount} silent calls with ${m.announcedCount} spoken bets. Small, unmatched samples with different targets and difficulty cannot establish an effect of being watched.</p>
         <section class="monograph-section">
           <h2>Executive Finding</h2>
           <p>${escapeHtml(monograph.summary || '')}</p>
@@ -256,7 +257,7 @@ export function renderMonograph(container, monograph, handlers = {}) {
             confirmErase
               ? `
                 <div class="inline-confirm" role="alert">
-                  <span>Erase local model, proofs, and cycle archive?</span>
+                  <span>Erase the archive, Room Zero memory, Act I reel and records?</span>
                   <span style="display:inline-flex;gap:0.5rem;">
                     <button type="button" class="btn-danger btn-sm" data-action="confirm-erase">Confirm Erase</button>
                     <button type="button" class="btn-ghost btn-sm" data-action="cancel-erase">Cancel</button>

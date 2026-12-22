@@ -6447,3 +6447,29 @@ html[data-act="escape"] #app-main {
     animation: none !important;
   }
 }
+
+.esc-door.is-tell .esc-double {
+  margin-left: 24px;
+  border: 2px solid #f4d28a;
+  opacity: 1;
+  animation: none;
+}
+.esc-door .esc-tell-pip,
+.esc-door.is-tell-faint .esc-tell-pip { opacity: 1; color: #ffa387; font-size: .66rem; }
+.esc-tip { color: #175650; flex-basis: 100%; }
+.esc-hud-left, .esc-footer-links, .esc-rf-top { flex-wrap: wrap; }
+.esc-rules, .esc-footer-hint .btn-quiet { color: #e4dbc7; font-size: .83rem; }
+.esc-rules { width: 100%; padding: 0 .4rem; line-height: 1.55; }
+.esc-rules summary { cursor: pointer; text-align: center; padding: .45rem; }
+.esc-rules p { margin-top: .6rem; }
+.esc-sealed-dot { color: #744900; }
+.esc-rf-proof code { white-space: normal; }
+
+.esc-digest { overflow-wrap: anywhere; }
+.esc-digest:not(:empty)::before { content: "Hall 01 SHA-256 · "; }
+@media (max-width: 480px) {
+  .esc-meter { flex-direction: column; gap: .2rem; }
+  .esc-hud-meters { align-items: flex-start; }
+  .esc-footer-hint { gap: .25rem 1rem; }
+  .esc-footer-hint .btn-quiet { min-height: 44px; }
+}

@@ -10,10 +10,9 @@
  */
 
 import { createAudioEngine } from './audio.js';
-import { createCommitment, verifyCommitment } from './engine/crypto.js';
+import { checkReelSeal, saveReel, restoreReel } from './engine/reel.js';
 import {
   actOnDoor,
-  attachReturnSeal,
   createEscapeRun,
   getEscapeSnapshot,
   toggleFeint,
@@ -49,6 +48,8 @@ import {
   exportJson,
   getStorageInfo,
   loadActOneStats,
+  loadReel,
+  storeReel,
   loadInterrogationMemory,
   loadState,
   recordActOneResult,
@@ -477,7 +478,26 @@ function beginFreshInterrogation(prologueSignal = null) {
   showCurrentStage();
 }
 
-function startEscapeAct({ seed } = {}) {
+async function openArchive(prologueSignal = null, resume = false) {
+  escapeActive = false;
+  escapeGame = null;
+  showingPrologue = false;
+  freshRevealPending = false;
+  freshColdReadPending = false;
+  if (!resume) {
+    resetSession(session);
+    openerWhispered = resizeWhispered = copyWhispered = false;
+    visitedGlassBoxThisTurn = false;
+    if (prologueSignal) notePrologueSignal(session, prologueSignal);
+    skipInterrogation(session);
+    persist();
+  }
+  lastPlayerScore = session.playerScore;
+  lastSystemScore = session.systemScore;
+  await showCurrentStage();
+}
+
+function startEscapeAct(savedRun) {
   renderToken += 1;
   showingPrologue = false;
   escapeActive = true;
@@ -485,12 +505,15 @@ function startEscapeAct({ seed } = {}) {
   clearWhisper();
   destroyActiveView();
 
-  const stats = loadActOneStats();
-  escapeGame = createEscapeRun({
-    seed,
-    bestScore: stats.bestScore,
-    unlockedEndings: stats.unlockedEndings,
-  });
+  escapeGame = savedRun || createEscapeRun(loadActOneStats());
+  let warned = false;
+  function persistReel() {
+    if (!storeReel(saveReel(escapeGame)) && !warned) {
+      warned = true;
+      showToast('Storage unavailable. This reel only lasts until reload.', 'error');
+    }
+  }
+  persistReel();
   let escapeViewHandle = null;
   syncAtmosphere('escape');
   ambientCanvas.setInterrogationState({
@@ -502,35 +525,27 @@ function startEscapeAct({ seed } = {}) {
   });
   (audio.playBulbHumStart || audio.playDeskLampOn)?.();
 
-  const sealForecastAsync = (gameRef) => {
-    const rf = gameRef?.returnForecast;
-    if (!rf || rf.hash || !rf.payload) return;
-    createCommitment(rf.payload)
-      .then((commitment) => {
-        if (escapeGame !== gameRef || !gameRef.returnForecast) return;
-        attachReturnSeal(gameRef, commitment);
-        if (gameRef.status === 'playing' && escapeViewHandle) {
-          escapeViewHandle.update(getEscapeSnapshot(gameRef));
-        }
-      })
-      .catch(() => {
-        // Silent fallback if Web Crypto is unavailable.
-      });
-  };
+  async function checkForecast(game) {
+    const rf = game.returnForecast;
+    if (!rf || !['pending', 'checking'].includes(rf.sealStatus)) return;
+    await checkReelSeal(rf);
+    if (escapeGame !== game || !escapeViewHandle || game.status !== 'playing') return;
+    persistReel();
+    escapeViewHandle.updateSeal(getEscapeSnapshot(game));
+  }
 
-  const verifyForecastAsync = (gameRef) => {
-    const rf = gameRef?.returnForecast;
-    if (!rf || !rf.revealed || !rf.hash || !rf.salt || !rf.payload) return;
-    verifyCommitment(rf.hash, rf.payload, rf.salt)
-      .then((ok) => {
-        if (escapeGame !== gameRef || !gameRef.returnForecast) return;
-        gameRef.returnForecast.verified = Boolean(ok);
-        escapeViewHandle?.update(getEscapeSnapshot(gameRef));
-      })
-      .catch(() => {
-        // Leave verified null on unexpected error.
-      });
-  };
+  function replay(seed) {
+    if (escapeGame.status === 'playing' && !window.confirm('Abandon this reel and restart Act I? Your archive stays safe.')) return null;
+    escapeGame = createEscapeRun({ ...loadActOneStats(), seed });
+    persistReel();
+    audio.playSlideClack?.();
+    ambientCanvas.setInterrogationState({
+      readPct: 20, urgency: 0, pressActive: false, exposure: 0.28, screenLifted: false,
+    });
+    ambientCanvas.triggerShutterBlink?.();
+    syncAtmosphere('escape');
+    return getEscapeSnapshot(escapeGame);
+  }
 
   const handleOutcomeFeedback = (ev, nextSnap) => {
     const loadPct = Math.min(100, 18 + nextSnap.backfires * 28 + nextSnap.hitsTaken * 10);
@@ -543,7 +558,7 @@ function startEscapeAct({ seed } = {}) {
     });
 
     if (ev?.sealedForecastNow && escapeGame) {
-      sealForecastAsync(escapeGame);
+      checkForecast(escapeGame);
     }
 
     if (ev?.type === 'blocked') {
@@ -572,7 +587,6 @@ function startEscapeAct({ seed } = {}) {
         escapeGame.bestScore = updatedStats.bestScore;
         nextSnap.unlockedEndings = [...updatedStats.unlockedEndings];
         nextSnap.bestScore = updatedStats.bestScore;
-        verifyForecastAsync(escapeGame);
       }
       if (nextSnap.ending === 'booth_cracked') {
         audio.playBreakerCrack?.();
@@ -585,16 +599,19 @@ function startEscapeAct({ seed } = {}) {
   };
 
   escapeViewHandle = renderEscapeAct(DOM.main, getEscapeSnapshot(escapeGame), {
+    hasArchive: hasSavedProgress(),
     onDoorAction(door) {
       if (!escapeGame) return null;
       const res = actOnDoor(escapeGame, door);
       if (!res.ok) return null;
+      persistReel();
       handleOutcomeFeedback(res.event, res.state);
       return res.state;
     },
     onToggleFeint() {
       if (!escapeGame) return null;
       const t = toggleFeint(escapeGame);
+      persistReel();
       const nextSnap = getEscapeSnapshot(escapeGame);
       if (t.ok && t.armed) {
         audio.playFeintArm?.();
@@ -605,55 +622,14 @@ function startEscapeAct({ seed } = {}) {
       });
       return nextSnap;
     },
-    onReplayFresh() {
-      const latest = loadActOneStats();
-      escapeGame = createEscapeRun({
-        bestScore: latest.bestScore,
-        unlockedEndings: latest.unlockedEndings,
-      });
-      audio.playSlideClack?.();
-      ambientCanvas.setInterrogationState({
-        readPct: 20,
-        urgency: 0,
-        pressActive: false,
-        exposure: 0.28,
-        screenLifted: false,
-      });
-      ambientCanvas.triggerShutterBlink?.();
-      syncAtmosphere('escape');
-      return getEscapeSnapshot(escapeGame);
-    },
-    onReplaySame() {
-      const prevSeed = escapeGame?.seed;
-      const latest = loadActOneStats();
-      escapeGame = createEscapeRun({
-        seed: prevSeed,
-        bestScore: latest.bestScore,
-        unlockedEndings: latest.unlockedEndings,
-      });
-      audio.playSlideClack?.();
-      ambientCanvas.setInterrogationState({
-        readPct: 20,
-        urgency: 0,
-        pressActive: false,
-        exposure: 0.28,
-        screenLifted: false,
-      });
-      ambientCanvas.triggerShutterBlink?.();
-      syncAtmosphere('escape');
-      return getEscapeSnapshot(escapeGame);
-    },
+    onReplayFresh: () => replay(),
+    onReplaySame: () => replay(escapeGame.seed),
     onOpenRoomZero() {
+      if (hasSavedProgress() && !window.confirm('Erase your saved archive and start Room Zero? Act I stays safe.')) return;
       beginFreshInterrogation();
     },
-    async onOpenDuel() {
-      escapeActive = false;
-      escapeGame = null;
-      resetSession(session);
-      clearState();
-      skipInterrogation(session);
-      persist();
-      await showCurrentStage();
+    onOpenDuel() {
+      openArchive(null, hasSavedProgress()).catch(err => showToast(err.message, 'error'));
     },
     onCardFocus(xNorm, yNorm) {
       ambientCanvas.setFocusTarget(xNorm, yNorm);
@@ -663,6 +639,7 @@ function startEscapeAct({ seed } = {}) {
     },
   });
 
+  checkForecast(escapeGame);
   currentViewDestroy = () => {
     escapeViewHandle?.destroy?.();
     escapeViewHandle = null;
@@ -680,15 +657,17 @@ function showPrologueView() {
   syncAtmosphere('prologue');
   const hasSaved = hasSavedProgress();
   const actStats = loadActOneStats();
+  const savedRun = restoreReel(loadReel(), actStats);
   hasMeaningfulSavedState = hasSaved;
   currentViewDestroy = renderPrologue(DOM.main, {
     hasSaved,
     savedSummary: hasSaved ? getSavedSummary() : null,
     audioEnabled: audio.isEnabled(),
     bestScore: actStats.bestScore,
+    savedHall: savedRun ? savedRun.hallIndex + 1 : null,
     onToggleAudio: toggleAudioFromAnywhere,
     onPlayActOne() {
-      startEscapeAct();
+      startEscapeAct(savedRun);
     },
     onStart(prologueSignal) {
       try {
@@ -697,46 +676,11 @@ function showPrologueView() {
         showToast(err instanceof Error ? err.message : 'Unable to open Room Zero.', 'error');
       }
     },
-    async onSkipToDuel(prologueSignal) {
-      try {
-        escapeActive = false;
-        escapeGame = null;
-        resetSession(session);
-        clearState();
-        lastPlayerScore = 0;
-        lastSystemScore = 0;
-        openerWhispered = false;
-        resizeWhispered = false;
-        copyWhispered = false;
-        notePrologueSignal(session, prologueSignal);
-        skipInterrogation(session);
-        visitedGlassBoxThisTurn = false;
-        freshRevealPending = false;
-        freshColdReadPending = false;
-        showingPrologue = false;
-        persist();
-        await showCurrentStage();
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Unable to start duel.', 'error');
-      }
+    onSkipToDuel(prologueSignal) {
+      openArchive(prologueSignal).catch(err => showToast(err.message, 'error'));
     },
-    async onResume() {
-      try {
-        escapeActive = false;
-        escapeGame = null;
-        showingPrologue = false;
-        freshRevealPending = false;
-        freshColdReadPending = false;
-        lastPlayerScore = session.playerScore;
-        lastSystemScore = session.systemScore;
-        if (session.act === 'prologue') {
-          beginFreshInterrogation();
-          return;
-        }
-        await showCurrentStage();
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Unable to resume saved game.', 'error');
-      }
+    onResume() {
+      openArchive(null, true).catch(err => showToast(err.message, 'error'));
     },
   });
   window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1000,7 +944,16 @@ async function showCurrentStage() {
     startCycle(session);
   }
 
-  const commitment = await ensureCurrentCommitment(session);
+  let commitment;
+  try {
+    commitment = await ensureCurrentCommitment(session);
+    if (commitment && !globalThis.crypto?.subtle) throw new Error('Web Crypto unavailable');
+  } catch {
+    if (token !== renderToken) return;
+    showPrologueView();
+    showToast('The duel needs Web Crypto. Resume on a secure connection or play Act I.', 'error');
+    return;
+  }
   if (token !== renderToken) return;
 
   if (commitment) {
@@ -1115,9 +1068,9 @@ async function showCurrentStage() {
 }
 
 function openGlassBoxPanel() {
-  visitedGlassBoxThisTurn = true;
-  const snapshot = noteGlassBoxOpen(session);
-  if (hasSavedProgress()) {
+  if (!escapeActive) visitedGlassBoxThisTurn = true;
+  const snapshot = escapeActive ? getGlassBoxSnapshot(session) : noteGlassBoxOpen(session);
+  if (!escapeActive && hasSavedProgress()) {
     persist();
   }
   glassBox.open(snapshot, getStorageInfo());
@@ -1144,6 +1097,7 @@ function handleEraseAll() {
   clearState();
   clearInterrogationMemory();
   clearActOneStats();
+  storeReel(null);
   hasMeaningfulSavedState = false;
   visitedGlassBoxThisTurn = false;
   freshRevealPending = false;

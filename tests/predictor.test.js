@@ -194,6 +194,12 @@ describe('predictor.js — Markov ensemble, entropy, choice predictor & calibrat
     assert.deepEqual(pCopy, pOrig);
   });
 
+  it('distinguishes equal L/R counts from an easy-to-read alternating sequence', () => {
+    const seq = [...'LR'.repeat(7)];
+    assert.equal(computeShannonEntropy(seq), 1);
+    assert.ok(runSequence(seq).accuracy > 0.8);
+  });
+
   it('computes exact Shannon entropy for binary and ternary sequences', () => {
     assert.equal(computeShannonEntropy([]), 0);
     assert.equal(computeShannonEntropy(['L', 'L', 'L', 'L']), 0);
@@ -255,10 +261,19 @@ describe('predictor.js — Markov ensemble, entropy, choice predictor & calibrat
   it('computes accurate Brier score, log-loss, reliability bins, and reactance delta', () => {
     const empty = computeCalibrationStats([]);
     assert.equal(empty.count, 0);
-    assert.equal(empty.brierScore, 0);
-    assert.equal(empty.logLoss, 0);
+    assert.equal(empty.brierScore, null);
+    assert.equal(empty.logLoss, null);
     assert.equal(empty.bins.length, 5);
-    assert.equal(empty.reactanceDelta, 0);
+    assert.equal(empty.reactanceDelta, null);
+
+    assert.equal(empty.accuracy, null);
+    const blind = computeCalibrationStats([
+      { type: 'entropy_duel', predictedCorrect: true, confidence: 0.99 },
+      { visibility: 'sealed', predictedCorrect: false, probability: 0.5 },
+    ]);
+    assert.equal(blind.count, 1);
+    assert.equal(blind.brierScore, 0.25);
+    assert.equal(blind.reactanceDelta, null);
 
     const preds = [
       { visibility: 'sealed', predictedCorrect: true, confidence: 0.8 },

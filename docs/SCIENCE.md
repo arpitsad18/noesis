@@ -38,7 +38,7 @@ This document maps each implemented mechanism to its peer-reviewed literature, s
   2. **Announced:** NOESIS says its read of the player out loud, inviting reactance. The scored guess is a separate sealed call on whether the player takes that bet or flees it.
   3. **Bluff:** A label is shown that is the real guess half the time and a decoy the other half, while the true prediction is cryptographically sealed inside the commitment.
 
-  The **Reactance Delta** measures `sealedAccuracy - announcedAccuracy`. A positive delta indicates the player is measurably harder to predict when watched than when acting blind. **Meta-Intervention** (`meta_intervention`) encounters also probe this dynamic directly via fourth-wall checks (such as intentional button-position inversion and self-audit challenges).
+  The hit-rate gap is `sealedAccuracy - announcedAccuracy`. The small groups are unmatched and differ in difficulty and forecast target. A difference cannot establish a causal effect of announcing the bet.
 - **Simplification:** Showing a decoy guess introduces a one-time strategic deception inside the game frame. NOESIS mitigates this ethically by cryptographically committing to the true guess beforehand, exposing the exact salt and payload immediately afterward, and labeling the bluff mode explicitly on reveal.
 
 ### Cognitive Reflection
@@ -62,11 +62,11 @@ This document maps each implemented mechanism to its peer-reviewed literature, s
 ### Calibration, Proper Scoring Rules & The Brier Score
 - **Literature:** Brier, G. W. (1950). *Verification of Forecasts Expressed in Terms of Probability.* Monthly Weather Review, 78(1), 1–3. Gneiting, T., & Raftery, A. E. (2007). *Strictly Proper Scoring Rules, Prediction, and Estimation.* Journal of the American Statistical Association, 102(477), 359–378.
 - **Core Finding:** Accuracy alone hides overconfidence. Strictly proper scoring rules reward probabilistic forecasters for reporting their true beliefs.
-- **NOESIS Implementation:** Every probabilistic forecast NOESIS makes is scored with the **Brier Score** and **Log-Loss**:
+- **NOESIS Implementation:** Archive forecasts use the following **Brier Score**. The live L/R duel reports tap accuracy separately because its round outcome has no advance probability.
 
   $$\text{BS} = \frac{1}{N}\sum_{i=1}^{N}(p_i - y_i)^2$$
 
-  where `p_i` is the assigned probability of the realized outcome (or predicted binary event) and `y_i ∈ {0, 1}`. For a binary forecast, `0.00` is perfect certainty, `0.25` matches uninformative 50/50 guessing, and values above `0.25` mean the model was worse than chance (typically overconfident on the wrong choices). Both metrics are exposed live inside the Glass Box drawer and in the Act IV Monograph — NOESIS grades itself publicly instead of hiding misses.
+  Here `p_i` is the assigned probability that the chosen forecast will hit and `y_i` records a hit (1) or miss (0). Lower error is better. A constant 50% probability scores 0.250 for this binary event, regardless of hit rate. This reference does not establish calibration or psychological validity. Reliability bins compare mean confidence to observed hit rate.
 
 ---
 

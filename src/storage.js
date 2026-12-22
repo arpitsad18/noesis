@@ -446,3 +446,29 @@ export function getStorageInfo() {
     networkSync: false,
   };
 }
+
+// The live reel is independent of both lifetime scores and the duel archive.
+const REEL_KEY = 'noesis.reel.v1';
+let memoryReel;
+
+export function loadReel() {
+  if (memoryReel !== undefined) return memoryReel;
+  try {
+    return JSON.parse(getLocalStorageSafe()?.getItem(REEL_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+export function storeReel(reel) {
+  memoryReel = reel;
+  const store = getLocalStorageSafe();
+  if (!store) return false;
+  try {
+    if (reel) store.setItem(REEL_KEY, JSON.stringify(reel));
+    else store.removeItem(REEL_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
