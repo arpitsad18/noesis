@@ -409,7 +409,7 @@ export function buildMonograph(session) {
 
   const summary =
     `Here is what I kept in my margin notes after watching you play. Your loudest tell was ${peakTrait.meta.label} (${peakPole}, ${Math.round(peakTrait.mean * 100)}%). ` +
-    `Across ${calibration.count} sealed calls, I read you ${Math.round(calibration.accuracy * 100)}% of the time (Brier ${brierText}; 0.250 is a blind coin), ` +
+    `Across ${calibration.count} calls, I read you ${Math.round(calibration.accuracy * 100)}% of the time (Brier ${brierText}; 0.250 is a blind coin), ` +
     `while your rhythm hit ${entropyText}` +
     (telemetrySummary.framingPairsCount > 0
       ? ` and flipped ${telemetrySummary.framingReversalsCount} time${telemetrySummary.framingReversalsCount === 1 ? '' : 's'} when the same odds wore a new coat across ${telemetrySummary.framingPairsCount} mirror pair${telemetrySummary.framingPairsCount === 1 ? '' : 's'}.`
@@ -435,6 +435,8 @@ export function buildMonograph(session) {
         ? 'system'
         : 'draw';
 
+  const seals = `${session.outsmartCount} confident envelope${session.outsmartCount === 1 ? '' : 's'}`;
+
   const verdict = {
     systemScore: session.systemScore,
     playerScore: session.playerScore,
@@ -450,9 +452,9 @@ export function buildMonograph(session) {
     sovereigntyScore,
     statement:
       winner === 'player'
-        ? `Fair play. You burned ${session.outsmartCount} confident envelope${session.outsmartCount === 1 ? '' : 's'} and walked away ahead (${session.playerScore} to ${session.systemScore}).`
+        ? `Fair play. You walked away ahead (${session.playerScore} to ${session.systemScore})${session.outsmartCount > 0 ? `, burning ${seals} on the way` : ''}.`
         : winner === 'system'
-          ? `I finished ahead (${session.systemScore} to ${session.playerScore}) — though you still tore through ${session.outsmartCount} seal${session.outsmartCount === 1 ? '' : 's'} I was sure would hold.`
+          ? `I finished ahead (${session.systemScore} to ${session.playerScore})${session.outsmartCount > 0 ? ` — though you still tore through ${seals} I was sure would hold` : ''}.`
           : `Dead even (${session.playerScore}–${session.systemScore}). Every time I tightened the knot, you shifted just fast enough to keep breathing.`,
   };
 

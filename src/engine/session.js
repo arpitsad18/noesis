@@ -96,7 +96,10 @@ function shouldCommitEncounter(encounter) {
       (encounter.type === 'sealed_prediction' ||
         encounter.type === 'tactile_dilemma' ||
         encounter.type === 'ambiguity_vault' ||
-        encounter.type === 'meta_intervention'),
+        encounter.type === 'meta_intervention' ||
+        // Saves made before these two rounds were sealed carry visibility 'none'.
+        ((encounter.type === 'trust_game' || encounter.type === 'temporal_impulse') &&
+          encounter.visibility === 'sealed')),
   );
 }
 
@@ -367,6 +370,8 @@ export async function ensureCurrentCommitment(session) {
     predictedId: encounter.prediction.predictedId,
     confidence: Number((encounter.prediction.probabilities?.[encounter.prediction.predictedId] ?? encounter.prediction.confidence ?? 0.5).toFixed(4)),
     decoyId: encounter.prediction.decoyId ?? null,
+    // The label said or shown before the choice, sealed alongside the guess.
+    shownId: encounter.publicPrediction?.predictedId ?? null,
     committedAt: Date.now(),
   };
 
@@ -384,9 +389,7 @@ export function getCurrentEncounter(session) {
   if (!session.currentEncounter) return null;
   const clone = JSON.parse(JSON.stringify(session.currentEncounter));
   // Hide raw sealed prediction details until revealed so UI never exposes them prematurely.
-  if (clone.visibility === 'sealed' && !session.lastReveal) {
-    clone.prediction = null;
-  } else if (clone.visibility === 'bluff' && !session.lastReveal) {
+  if (['sealed', 'announced', 'bluff'].includes(clone.visibility) && !session.lastReveal) {
     clone.prediction = null;
   }
   return clone;
@@ -569,9 +572,12 @@ export async function submitResponse(session, responsePayload = {}, telemetrySam
     chosenId: evaluation.chosenId,
     predictedId: evaluation.predictedId,
     chosenLabel:
-      encounter.options?.find((o) => o.id === evaluation.chosenId)?.label ?? String(evaluation.chosenId),
+      (encounter.guesses ?? encounter.options)?.find((o) => o.id === evaluation.chosenId)?.label ??
+      String(evaluation.chosenId),
     predictedLabel:
-      encounter.options?.find((o) => o.id === evaluation.predictedId)?.label ?? String(evaluation.predictedId),
+      (encounter.guesses ?? encounter.options)?.find((o) => o.id === evaluation.predictedId)?.label ??
+      String(evaluation.predictedId),
+    pointTo: evaluation.matched ? 'noesis' : 'player',
     publicPredictedLabel: encounter.publicPrediction?.label ?? null,
     predictionConfidence: evaluation.predictionConfidence,
     traitUpdates: evaluation.traitUpdates,

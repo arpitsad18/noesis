@@ -1919,6 +1919,40 @@ html[data-act="monograph"] #app-header {
   color: var(--vermilion-ink);
 }
 
+.start-over-confirm {
+  margin-top: 1rem;
+  justify-content: center;
+}
+
+.start-over-buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.reveal-point {
+  margin: 0.35rem 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.reveal-point.is-player {
+  color: var(--verdigris-ink);
+}
+
+.reveal-point.is-system {
+  color: var(--vermilion-ink);
+}
+
+.reveal-guess {
+  margin-top: 0.9rem;
+  line-height: 1.6;
+}
+
 /* ----------------------------------------------------------------------------
    Monograph — Act IV Archival Dossier
    ---------------------------------------------------------------------------- */
