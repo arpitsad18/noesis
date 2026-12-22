@@ -70,6 +70,8 @@ async function playFullCycle(session, persona) {
 
     // Ensure SHA-256 pre-commitment before responding
     const commitment = await ensureCurrentCommitment(session);
+    // Only the live Left/Right duel has no sealed envelope.
+    assert.equal(Boolean(commitment), enc.type !== 'entropy_duel', `Seal mismatch on ${enc.id}`);
     if (commitment) {
       assert.equal(commitment.algorithm, 'SHA-256');
       assert.match(commitment.hash, /^[0-9a-f]{64}$/);
@@ -123,9 +125,18 @@ async function playFullCycle(session, persona) {
     }
 
     const telemetrySample = persona.telemetry(step);
+    const systemBefore = session.systemScore;
+    const playerBefore = session.playerScore;
     const result = await submitResponse(session, responsePayload, telemetrySample);
     assert.ok(result.reveal);
     assert.ok(result.evaluation);
+
+    // Exactly one point per round, to whichever side won the guess
+    const { matched, verdictTag } = result.evaluation;
+    assert.equal(session.systemScore - systemBefore, matched ? 1 : 0, `NOESIS point on ${enc.id}`);
+    assert.equal(session.playerScore - playerBefore, matched ? 0 : 1, `Player point on ${enc.id}`);
+    assert.equal(result.reveal.pointTo, matched ? 'noesis' : 'player');
+    assert.ok((matched ? ['caught', 'bluff'] : ['outsmarted', 'unreadable']).includes(verdictTag));
 
     // Every pre-committed encounter must reveal a cryptographically verified proof
     if (preCommitHashes.has(enc.id)) {

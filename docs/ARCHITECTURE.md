@@ -171,6 +171,8 @@ Every cycle lasts `CYCLE_LENGTH = 12` turns mapped across the narrative arc:
 ### Session Orchestrator (`src/engine/session.js`)
 `createSession(options?)` accepts deterministic dependency injection (`rng`, `seed`, `saltFactory`, `cycleMode`, `savedState`) so automated tests reproduce exact runs. Room Zero exposes `startInterrogation`, `getInterrogationState`, `submitInterrogationAnswer` (handling `needsPress` lie-detector interrupts), `completeInterrogation` (retaining learned priors into Cycle I Turn 1), and `skipInterrogation`. Interactive multi-step instruments (`entropy_duel`, `trust_game`, `ambiguity_vault`) expose dedicated live helpers (`evaluateEntropyRound`, `evaluateTrustRound`, `peekAmbiguityVault`), and `submitResponse()` cleanly finalizes them without double-counting.
 
+**Scoring.** Every round is worth exactly one point: NOESIS takes it if its guess held, otherwise the player does (`awardPoint` in `encounters.js`). All rounds but `entropy_duel` seal that guess before the player acts; `trust_game` is scored on the opening move, `temporal_impulse` on banking early vs. pushing, and `entropy_duel` on who wins more of the 14 taps (a 7–7 tie goes to the player).
+
 ---
 
 ## 7. Presentation Layer: *The Living Archival Instrument*

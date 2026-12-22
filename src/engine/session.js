@@ -96,7 +96,10 @@ function shouldCommitEncounter(encounter) {
       (encounter.type === 'sealed_prediction' ||
         encounter.type === 'tactile_dilemma' ||
         encounter.type === 'ambiguity_vault' ||
-        encounter.type === 'meta_intervention'),
+        encounter.type === 'meta_intervention' ||
+        // Saves made before these two rounds were sealed carry visibility 'none'.
+        ((encounter.type === 'trust_game' || encounter.type === 'temporal_impulse') &&
+          encounter.visibility === 'sealed')),
   );
 }
 
@@ -569,9 +572,12 @@ export async function submitResponse(session, responsePayload = {}, telemetrySam
     chosenId: evaluation.chosenId,
     predictedId: evaluation.predictedId,
     chosenLabel:
-      encounter.options?.find((o) => o.id === evaluation.chosenId)?.label ?? String(evaluation.chosenId),
+      (encounter.guesses ?? encounter.options)?.find((o) => o.id === evaluation.chosenId)?.label ??
+      String(evaluation.chosenId),
     predictedLabel:
-      encounter.options?.find((o) => o.id === evaluation.predictedId)?.label ?? String(evaluation.predictedId),
+      (encounter.guesses ?? encounter.options)?.find((o) => o.id === evaluation.predictedId)?.label ??
+      String(evaluation.predictedId),
+    pointTo: evaluation.matched ? 'noesis' : 'player',
     publicPredictedLabel: encounter.publicPrediction?.label ?? null,
     predictionConfidence: evaluation.predictionConfidence,
     traitUpdates: evaluation.traitUpdates,

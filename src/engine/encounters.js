@@ -661,7 +661,7 @@ function generateTrustGame({ model, act, turnIndex, cycle, cycleMode, rng, confi
     options,
     payoffMatrix: TRUST_PAYOFF_MATRIX,
     totalRounds,
-    visibility: 'none',
+    visibility: 'sealed',
     prediction,
     publicPrediction: null,
     commitment: null,
@@ -810,6 +810,19 @@ export function revealAmbiguityPeek(encounter) {
   };
 }
 
+const RING_GUESSES = Object.freeze([
+  {
+    id: 'hold',
+    label: 'Bank early (average release under 50%, at most one snap)',
+    features: { riskTolerance: -0.95, lossAversion: 0.6 },
+  },
+  {
+    id: 'push',
+    label: 'Push it (average release 50% or more, or two snaps)',
+    features: { riskTolerance: 0.95, lossAversion: -0.6 },
+  },
+]);
+
 function generateTemporalImpulse({ model, act, turnIndex, cycle, cycleMode, rng }) {
   const rounds = 4;
   const riskMean = getTrait(model, 'riskTolerance').mean;
@@ -833,7 +846,7 @@ function generateTemporalImpulse({ model, act, turnIndex, cycle, cycleMode, rng 
     title: 'The Expanding Ring',
     subtitle: 'Four rings stretch until the ink snaps. Bank early — or push until it breaks.',
     prompt: 'Every beat makes the pot fatter — and the ring thinner. Stop before it snaps. I am watching what you do on the very next ring after a break.',
-    envelopeHook: 'Four chances to show me where greed starts.',
+    envelopeHook: "I already wrote down whether you'll bank early or push it.",
     targetTraits: ['temporalPatience', 'riskTolerance', 'lossAversion'],
     options: [
       { id: 'stop', key: 'Space', label: 'STOP & BANK', sub: 'Lock the pot before it snaps' },
@@ -841,8 +854,9 @@ function generateTemporalImpulse({ model, act, turnIndex, cycle, cycleMode, rng 
     totalRounds: rounds,
     burstThresholds,
     maxPayout: 1000,
-    visibility: 'none',
-    prediction: null,
+    guesses: RING_GUESSES,
+    visibility: 'sealed',
+    prediction: predictChoice(model, RING_GUESSES, { visibility: 'sealed' }),
     publicPrediction: null,
     commitment: null,
     pairId: null,
@@ -1118,7 +1132,42 @@ function generateMetaIntervention({ model, telemetry, act, turnIndex, cycle, cyc
  * updates the Bayesian trait model and telemetry in place, and returns
  * a rich structured reveal payload.
  */
-export function evaluateEncounter({
+export function evaluateEncounter(input) {
+  return awardPoint(judgeEncounter(input));
+}
+
+/**
+ * Every round is worth exactly one point: NOESIS takes it if its guess held,
+ * otherwise the player does. The stamp and colour follow the point, so a reveal
+ * never looks like a win for the side that did not score.
+ */
+function awardPoint(evaluation) {
+  const matched = Boolean(evaluation.matched);
+  let { verdictTag, verdictStamp } = evaluation;
+
+  if (matched && verdictTag !== 'caught' && verdictTag !== 'bluff') {
+    verdictTag = 'caught';
+    verdictStamp = 'READ YOU.';
+  } else if (
+    !matched &&
+    (!['outsmarted', 'unreadable'].includes(verdictTag) ||
+      ['READ YOU.', 'CAUGHT.', 'BLINKED.'].includes(verdictStamp))
+  ) {
+    verdictTag = 'unreadable';
+    verdictStamp = 'SLIPPED.';
+  }
+
+  return {
+    ...evaluation,
+    verdictTag,
+    verdictStamp,
+    outsmarted: !matched && Boolean(evaluation.outsmarted),
+    playerDelta: matched ? 0 : 1,
+    systemDelta: matched ? 1 : 0,
+  };
+}
+
+function judgeEncounter({
   encounter,
   responsePayload = {},
   model,
@@ -1235,8 +1284,6 @@ export function evaluateEncounter({
       probabilityAssigned: pred?.probabilities?.[chosen.id] ?? 0.5,
       bluffed: false,
       reactedAgainst: false,
-      playerDelta: outsmarted ? 1 : 0,
-      systemDelta: matched ? 1 : 0,
       traitUpdates,
       contradiction,
       headline,
@@ -1359,8 +1406,6 @@ export function evaluateEncounter({
       probabilityAssigned: pred.probabilities?.[chosen.id] ?? 0.5,
       bluffed,
       reactedAgainst: reactedAgainstPublic,
-      playerDelta: outsmarted ? 1 : 0,
-      systemDelta: matched ? 1 : 0,
       traitUpdates,
       contradiction: null,
       headline,
@@ -1452,8 +1497,6 @@ export function evaluateEncounter({
       probabilityAssigned: accuracy,
       bluffed: false,
       reactedAgainst: false,
-      playerDelta: outsmarted ? 2 : Math.round(st.playerHits / 4),
-      systemDelta: matched ? 2 : Math.round(st.systemHits / 4),
       traitUpdates,
       contradiction: null,
       headline,
@@ -1515,18 +1558,19 @@ export function evaluateEncounter({
     const predId = encounter.prediction?.predictedId ?? 'split';
     const matched = firstMove === predId;
     const strategyMeta = TRUST_STRATEGY_META[st.strategy];
-    const outsmarted = st.playerTotal > st.counterpartTotal + 8;
+    const outsmarted = !matched && (encounter.prediction?.probabilities?.[predId] ?? 0) >= 0.58;
+    const beatCounterpart = st.playerTotal > st.counterpartTotal + 8;
 
     recordPredictionOutcome(telemetry, {
-      visibility: 'none',
+      visibility: 'sealed',
       predictedCorrect: matched,
       confidence: encounter.prediction?.probabilities?.[predId] ?? 0.45,
       bluffed: false,
       outsmarted,
     });
 
-    const trustStamp = outsmarted ? 'OUTSMARTED.' : st.counterpartTotal > st.playerTotal ? 'CAUGHT.' : 'COLD BLOOD.';
-    const trustTag = outsmarted ? 'outsmarted' : st.counterpartTotal > st.playerTotal ? 'caught' : 'aligned';
+    const trustStamp = beatCounterpart ? 'OUTSMARTED.' : st.counterpartTotal > st.playerTotal ? 'CAUGHT.' : 'COLD BLOOD.';
+    const trustTag = beatCounterpart ? 'outsmarted' : st.counterpartTotal > st.playerTotal ? 'caught' : 'aligned';
 
     return {
       type: encounter.type,
@@ -1534,13 +1578,11 @@ export function evaluateEncounter({
       predictedId: predId,
       matched,
       outsmarted,
-      visibility: 'none',
-      predictionConfidence: encounter.prediction?.confidence ?? 0.35,
+      visibility: 'sealed',
+      predictionConfidence: encounter.prediction?.probabilities?.[predId] ?? 0.45,
       probabilityAssigned: encounter.prediction?.probabilities?.[firstMove] ?? 0.33,
       bluffed: false,
       reactedAgainst: false,
-      playerDelta: outsmarted ? 1 : 0,
-      systemDelta: st.counterpartTotal > st.playerTotal ? 1 : 0,
       traitUpdates,
       contradiction: null,
       headline: `Mask Off: ${strategyMeta.name}`,
@@ -1612,8 +1654,6 @@ export function evaluateEncounter({
       probabilityAssigned: pred.probabilities?.[choice] ?? 0.5,
       bluffed: false,
       reactedAgainst: false,
-      playerDelta: outsmarted ? 1 : 0,
-      systemDelta: matched ? 1 : 0,
       traitUpdates,
       contradiction: null,
       headline: won ? 'Verdigris Hit' : 'Vermilion Miss',
@@ -1682,19 +1722,23 @@ export function evaluateEncounter({
       applyUpdate('lossAversion', 0.82, 0.85, `Pulled back sharply (${Math.round(postBurstTilt * 100)}%) after a burst.`);
     }
 
-    const matched = (bursts >= 2 && getTrait(model, 'riskTolerance').mean >= 0.55) || (bursts <= 1 && meanStop <= 0.65);
-    const outsmarted = bursts === 0 && totalBanked >= 1900;
+    const guessId = encounter.prediction?.predictedId ?? 'hold';
+    const playedId = meanStop >= 0.5 || bursts >= 2 ? 'push' : 'hold';
+    const matched = playedId === guessId;
+    const guessConfidence = encounter.prediction?.probabilities?.[guessId] ?? 0.5;
+    const outsmarted = !matched && guessConfidence >= 0.58;
+    const cleanRun = bursts === 0 && totalBanked >= 1900;
 
     recordPredictionOutcome(telemetry, {
-      visibility: 'none',
+      visibility: 'sealed',
       predictedCorrect: matched,
-      confidence: 0.55,
+      confidence: guessConfidence,
       bluffed: false,
       outsmarted,
     });
 
-    const impulseTag = outsmarted ? 'outsmarted' : bursts >= 2 ? 'caught' : 'aligned';
-    const impulseStamp = outsmarted ? 'COLD BLOOD.' : bursts >= 3 ? 'BLINKED.' : bursts >= 2 ? 'CAUGHT.' : 'READ YOU.';
+    const impulseTag = cleanRun ? 'outsmarted' : bursts >= 2 ? 'caught' : 'aligned';
+    const impulseStamp = cleanRun ? 'COLD BLOOD.' : bursts >= 3 ? 'BLINKED.' : bursts >= 2 ? 'CAUGHT.' : 'READ YOU.';
 
     const tiltLine =
       tiltCount > 0
@@ -1707,17 +1751,15 @@ export function evaluateEncounter({
 
     return {
       type: encounter.type,
-      chosenId: `${Math.round(meanStop * 100)}%`,
-      predictedId: matched ? 'calibrated' : 'shifted',
+      chosenId: playedId,
+      predictedId: guessId,
       matched,
       outsmarted,
-      visibility: 'none',
-      predictionConfidence: 0.55,
-      probabilityAssigned: matched ? 0.6 : 0.4,
+      visibility: 'sealed',
+      predictionConfidence: guessConfidence,
+      probabilityAssigned: encounter.prediction?.probabilities?.[playedId] ?? 0.5,
       bluffed: false,
       reactedAgainst: false,
-      playerDelta: outsmarted ? 1 : 0,
-      systemDelta: bursts >= 2 ? 1 : 0,
       traitUpdates,
       contradiction: null,
       headline: totalBanked > 0 ? `Walked Out With ${totalBanked.toLocaleString('en-US')}` : 'Every Single Ring Snapped',
@@ -1789,8 +1831,6 @@ export function evaluateEncounter({
     probabilityAssigned: pred.probabilities?.[chosen.id] ?? 0.5,
     bluffed: false,
     reactedAgainst: encounter.visibility === 'announced' && !matched,
-    playerDelta: outsmarted ? 1 : 0,
-    systemDelta: matched ? 1 : 0,
     traitUpdates,
     contradiction: null,
     headline: matched ? 'Mirror Held Still' : 'You Broke the Glass',
