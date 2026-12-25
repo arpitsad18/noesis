@@ -1,7 +1,7 @@
 {
   "name": "noesis",
-  "version": "0.1.0",
-  "description": "A zero-dependency, client-side interactive behavioral-science and game-theory instrument that builds a verifiable, inspectable, and erasable Bayesian model of how you decide.",
+  "version": "0.2.0",
+  "description": "A first-person horror game about being predictable. It guesses where you will be, and it goes there first. Zero dependencies, entirely in the browser.",
   "type": "module",
   "private": false,
   "license": "MIT",
@@ -15,16 +15,16 @@
     "url": "https://github.com/arpitsad18/noesis/issues"
   },
   "keywords": [
-    "behavioral-science",
-    "game-theory",
-    "bayesian",
+    "horror",
+    "browser-game",
+    "psychological-thriller",
+    "webgl2",
+    "web-audio",
+    "prediction",
     "markov",
-    "prospect-theory",
-    "shannon-entropy",
     "commitment-scheme",
     "privacy-first",
-    "zero-dependency",
-    "interactive-essay"
+    "zero-dependency"
   ],
   "engines": {
     "node": ">=22.0.0"
