@@ -1,976 +1,276 @@
-/**
- * NOESIS — Application Entry & Fourth-Wall Observer Orchestrator
- *
- * Connects the headless cognitive engine (`src/engine/session.js`), local-only
- * storage (`src/storage.js` incl. `noesis.intake.v1` replay memory), thriller
- * Web Audio synthesizer (`src/audio.js`), watching Canvas 2D apparatus
- * (`src/ui/canvas.js`), Room Zero Interrogation Desk (`src/ui/interrogation.js`),
- * all 7 instrument views (`src/ui/views.js`), the Glass Box (`src/ui/glassbox.js`),
- * and the Act IV Monograph dossier (`src/ui/monograph.js`).
- */
+/** Opens the house, runs the night, listens to the player's hands. */
 
-import { createAudioEngine } from './audio.js';
-import {
-  advanceEncounter,
-  completeInterrogation,
-  createSession,
-  ensureCurrentCommitment,
-  evaluateEntropyRound,
-  evaluateTrustRound,
-  getCurrentEncounter,
-  getGlassBoxSnapshot,
-  getInterrogationState,
-  getMonograph,
-  getVisualSignals,
-  noteGlassBoxOpen,
-  notePrologueSignal,
-  peekAmbiguityVault,
-  resetSession,
-  serializeSession,
-  skipInterrogation,
-  startCycle,
-  startInterrogation,
-  startNextCycle,
-  submitInterrogationAnswer,
-  submitResponse,
-} from './engine/session.js';
-import {
-  clearInterrogationMemory,
-  clearState,
-  exportJson,
-  getStorageInfo,
-  loadInterrogationMemory,
-  loadState,
-  saveInterrogationMemory,
-  saveState,
-} from './storage.js';
-import { createAmbientCanvas } from './ui/canvas.js';
-import { createGlassBox } from './ui/glassbox.js';
-import { renderColdRead, renderInterrogation } from './ui/interrogation.js';
-import { renderMonograph } from './ui/monograph.js';
-import { renderEncounter, renderPrologue, renderReveal } from './ui/views.js';
+import { createAudio } from './sound.js';
+import { createEndings } from './endings.js';
+import { chooseEnding, clockFor, createHouse, endNight, openParting, planNight, serializeHouse, speak } from './engine/night.js';
+import { ENDINGS } from './engine/story.js';
+import { createScenes } from './scenes.js';
+import { createStage } from './stage.js';
+import { burnHouse, loadHouse, saveHouse } from './memory.js';
+import { createHud, el } from './ui/hud.js';
+import { createFigureFactory, faceFor } from './world/figure.js';
+import { createBlindRenderer, createRenderer } from './world/renderer.js';
+import { createKit } from './world/rooms.js';
 
-const DOM = {
-  root: document.documentElement,
-  canvas: document.getElementById('ambient-canvas'),
-  brandHome: document.getElementById('brand-home'),
-  cycleIndicator: document.getElementById('cycle-indicator'),
-  audioToggle: document.getElementById('audio-toggle'),
-  glassboxToggle: document.getElementById('glassbox-toggle'),
-  tugBar: document.getElementById('tug-bar'),
-  tugPlayerScore: document.getElementById('tug-player-score'),
-  tugFillPlayer: document.getElementById('tug-fill-player'),
-  tugFillSystem: document.getElementById('tug-fill-system'),
-  tugSystemScore: document.getElementById('tug-system-score'),
-  whisper: document.getElementById('observer-whisper'),
-  main: document.getElementById('app-main'),
-  drawer: document.getElementById('glassbox-drawer'),
-  toastRegion: document.getElementById('toast-region'),
+const $ = (id) => document.getElementById(id);
+const query = new URLSearchParams(location.search);
+const number = (key) => (query.has(key) && Number.isFinite(Number(query.get(key))) ? Number(query.get(key)) : undefined);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const TITLE = 'NOESIS — It only guesses';
+
+const calm = () => reduced.matches;
+const audio = createAudio();
+const hud = createHud({ audio, calm });
+const renderer = createRenderer($('world')) ?? createBlindRenderer();
+const figures = createFigureFactory(renderer);
+const stage = createStage({
+  renderer, figures, audio, hud,
+  options: { calm, speed: number('speed'), scale: number('scale'), adapt: !query.has('scale') },
+});
+hud.stage = stage;
+if (!renderer.gl) document.body.classList.add('blind');
+
+const g = {
+  stage, hud, audio, calm,
+  kit: createKit(renderer),
+  house: createHouse(loadHouse()),
+  night: null,
+  save: () => saveHouse(serializeHouse(g.house)),
+  burn() {
+    burnHouse();
+    g.house = createHouse();
+    g.burned = true;
+  },
+  syncLikeness(l) {
+    hud.setLikeness(l.after, g.night.taken, g.house.name);
+    stage.hands = g.night.taken.includes('hands');
+    if (Math.abs(l.after - l.before) > 0.5 && l.before > 0) hud.pulse(l.after > l.before);
+  },
+  showTitle, hideTitle,
+};
+const scenes = createScenes(g);
+const endings = createEndings(g, scenes);
+let playing = false;
+let soft = calm();
+
+// ── The front page ─────────────────────────────────────────────────────────
+
+function showTitle({ possessed = false } = {}) {
+  const nights = g.house.nights.length;
+  const room = g.kit.corridor({ seed: 40 + nights, length: 12, far: { ajar: 0.5, lit: false } });
+  stage.setRoom(room);
+  // Keep the end of the corridor clear of the words.
+  const wide = window.innerWidth > window.innerHeight;
+  stage.cam.yaw = wide ? -0.3 : 0;
+  stage.cam.pitch = wide ? -0.04 : -0.34;
+  stage.look = 0.7;
+  stage.torch.want = 3.2;
+  const it = stage.people[0];
+  // On the first visit the corridor is empty. After that it is not.
+  if (nights && !possessed) {
+    it.pose = 'stand';
+    it.face = faceFor(g.house.nights[nights - 1].likeness);
+    it.pos = [nights % 2 ? 0.45 : -0.45, 0, Math.min(-3.4, -10.2 + nights * 0.9)];
+    it.yaw = 0;
+    it.visible = true;
+  }
+  const record = $('record');
+  record.replaceChildren();
+  if (nights) {
+    record.append(
+      el('p', { text: `You have spent ${nights === 1 ? 'one night' : `${nights} nights`} here${g.house.name ? `, ${g.house.name}` : ''}.` }),
+      el('p', { class: 'ends' }, ...Object.entries(ENDINGS).map(([id, e]) => el('span', { class: g.house.endings.includes(id) ? 'had' : '', text: g.house.endings.includes(id) ? e.title : 'not yet' }))),
+      el('button', { type: 'button', id: 'burn', class: 'minor', text: 'Burn the file', onclick: burnFromTitle }),
+    );
+  }
+  $('go').textContent = nights ? 'Go back in' : 'Go in';
+  $('gentle').checked = soft;
+  $('title').hidden = false;
+  $('title').inert = possessed;
+  document.body.dataset.screen = 'title';
+}
+
+function hideTitle() {
+  $('title').hidden = true;
+  $('title').inert = false;
+  document.body.dataset.screen = 'night';
+}
+
+function burnFromTitle(e) {
+  const b = e.currentTarget;
+  if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Burn it. It will forget all of your nights.'; return; }
+  g.burn();
+  stage.fade(1, 0.3).then(() => { showTitle(); stage.fade(0, 1); });
+}
+
+async function toTitle() {
+  playing = false;
+  stage.reset();
+  hud.clear();
+  hud.show(false);
+  hud.voice = false;
+  audio.silence();
+  audio.setHeart(0);
+  audio.setRing(false);
+  audio.setDread(0.1);
+  document.body.classList.remove('glass', 'possessed');
+  $('glass').hidden = true;
+  $('cursor').hidden = true;
+  document.title = TITLE;
+  stage.film.fade = 1;
+  stage.film.veil = [0, 0, 0];
+  showTitle();
+  stage.fade(0, 1.8);
+}
+
+// ── A night ────────────────────────────────────────────────────────────────
+
+async function play({ sound }) {
+  if (playing) return;
+  playing = true;
+  g.burned = false;
+  audio.setSoft(soft);
+  if (sound) audio.start();
+  audio.latch({ far: 0.2 });
+  stage.fade(1, 0.8);
+  await stage.wait(0.9);
+  hideTitle();
+
+  const { house } = g;
+  const night = planNight(house, { seed: number('seed') });
+  g.night = night;
+  scenes.resetCounts();
+  stage.hands = false;
+  hud.jumpLikeness(night.likeness);
+  hud.setLikeness(night.likeness, night.taken, house.name);
+  hud.setClock(clockFor(night));
+  hud.show(night.n > 1);
+
+  const only = query.get('beat')?.split(',');
+  const letter = await openParting(house);
+  let result = null;
+  for (const [i, beat] of night.beats.entries()) {
+    if (only && !only.includes(beat.type)) continue;
+    night.at = i;
+    hud.setClock(clockFor(night));
+    if (beat.type === 'arrive' && letter?.genuine) await envelope(letter);
+    result = await scenes[beat.type](beat);
+  }
+
+  if (only && !only.includes('final')) { toTitle(); return; }
+  const ending = query.get('ending') in ENDINGS ? query.get('ending') : chooseEnding(night, result?.choice ?? 'open', result?.caught ?? false);
+  hud.unseal();
+  if (result) hud.opened(result);
+  await stage.wait(1.6);
+  hud.unseal();
+  document.body.classList.add('ending');
+  await endings.play(ending);
+  document.body.classList.remove('ending');
+  hud.clear();
+  await stage.black(0.3);
+  await endNight(house, night, ending);
+  g.save();
+  hud.show(false);
+  audio.setDread(0.12);
+  await endings.file();
+  await endings.glass();
+  toTitle();
+}
+
+/** What it sealed when you left last time, opened now. */
+async function envelope(letter) {
+  await hud.read({
+    form: 'hand', head: 'For when you come back',
+    body: [`${letter.text}.`],
+  }, { button: letter.right ? 'It was right' : 'It was wrong', intro: 'On the mat, sealed, dated the last time you left.' });
+}
+
+// ── Hands ──────────────────────────────────────────────────────────────────
+
+const pause = $('pause');
+const setSoft = (v) => {
+  soft = v;
+  audio.setSoft(v);
+  $('gentle').checked = v;
+  $('softer').textContent = `Fewer sudden noises: ${v ? 'on' : 'off'}`;
 };
 
-const audio = createAudioEngine();
-const ambientCanvas = createAmbientCanvas(DOM.canvas);
-
-let savedInitial = loadState();
-let hasMeaningfulSavedState = Boolean(
-  savedInitial &&
-    typeof savedInitial === 'object' &&
-    (savedInitial.history?.length > 0 ||
-      savedInitial.turnIndex > 0 ||
-      savedInitial.cycle > 1 ||
-      savedInitial.act === 'monograph' ||
-      (savedInitial.act === 'interrogation' && Boolean(savedInitial.interrogation)) ||
-      (savedInitial.act !== 'prologue' && Boolean(savedInitial.currentEncounter)))
-);
-
-let session = createSession(hasMeaningfulSavedState ? { savedState: savedInitial } : {});
-
-function hasSavedProgress() {
-  return Boolean(
-    session &&
-      (session.history.length > 0 ||
-        session.turnIndex > 0 ||
-        session.cycle > 1 ||
-        session.act === 'monograph' ||
-        (session.act === 'interrogation' && Boolean(session.interrogation)) ||
-        (session.act !== 'prologue' && Boolean(session.currentEncounter)))
-  );
+function openPause() {
+  if (!playing || pause.open || document.body.classList.contains('possessed')) return;
+  stage.pause(true);
+  audio.stop();
+  $('sound').textContent = `Sound: ${wantsSound ? 'on' : 'off'}`;
+  pause.showModal();
+}
+function closePause() {
+  stage.pause(false);
+  if (wantsSound) audio.start();
 }
 
-let showingPrologue = true;
-let visitedGlassBoxThisTurn = false;
-let freshRevealPending = false;
-let freshColdReadPending = false;
-let reelIntroShown = false;
-let reelExposure = 0.08;
-let reelExposurePeeked = false;
-let currentViewDestroy = null;
-let renderToken = 0;
-
-// Fourth-wall observer state (strictly local browser signals)
-let whisperTimer = null;
-let whisperHideTimer = null;
-let lastWhisperAt = 0;
-let idleTimerA = null;
-let idleTimerB = null;
-let hiddenAt = null;
-let resizeTimer = null;
-let lastReversalWhisper = 0;
-let openerWhispered = false;
-let resizeWhispered = false;
-let copyWhispered = false;
-let lastPlayerScore = session.playerScore;
-let lastSystemScore = session.systemScore;
-
-function prefersReducedMotion() {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
-
-function showToast(message, variant = 'info') {
-  if (!DOM.toastRegion) return;
-  const el = document.createElement('div');
-  el.className = `toast${variant === 'error' ? ' is-error' : variant === 'success' ? ' is-success' : ''}`;
-  el.textContent = String(message || '');
-  DOM.toastRegion.appendChild(el);
-
-  window.setTimeout(() => {
-    el.classList.add('is-leaving');
-    window.setTimeout(() => el.remove(), 260);
-  }, 2900);
-}
-
-function clearIdleTimers() {
-  if (idleTimerA !== null) {
-    window.clearTimeout(idleTimerA);
-    idleTimerA = null;
-  }
-  if (idleTimerB !== null) {
-    window.clearTimeout(idleTimerB);
-    idleTimerB = null;
-  }
-}
-
-function clearWhisper() {
-  if (whisperTimer !== null) {
-    window.clearInterval(whisperTimer);
-    whisperTimer = null;
-  }
-  if (whisperHideTimer !== null) {
-    window.clearTimeout(whisperHideTimer);
-    whisperHideTimer = null;
-  }
-  if (DOM.whisper) {
-    DOM.whisper.classList.remove('is-visible');
-    DOM.whisper.textContent = '';
-  }
-}
-
-function whisper(message, { force = false, durationMs = 4600 } = {}) {
-  if (!DOM.whisper || !message) return;
-  const now = Date.now();
-  if (!force && now - lastWhisperAt < 2600) return;
-  lastWhisperAt = now;
-
-  if (whisperTimer !== null) {
-    window.clearInterval(whisperTimer);
-    whisperTimer = null;
-  }
-  if (whisperHideTimer !== null) {
-    window.clearTimeout(whisperHideTimer);
-    whisperHideTimer = null;
-  }
-
-  const text = String(message);
-  DOM.whisper.classList.add('is-visible');
-  audio.playWhisperTick?.();
-
-  if (prefersReducedMotion()) {
-    DOM.whisper.textContent = text;
-  } else {
-    DOM.whisper.textContent = '';
-    let i = 0;
-    whisperTimer = window.setInterval(() => {
-      i += 2;
-      DOM.whisper.textContent = text.slice(0, i);
-      if (i >= text.length) {
-        window.clearInterval(whisperTimer);
-        whisperTimer = null;
-      }
-    }, 24);
-  }
-
-  whisperHideTimer = window.setTimeout(() => {
-    DOM.whisper.classList.remove('is-visible');
-    window.setTimeout(() => {
-      if (!DOM.whisper.classList.contains('is-visible')) {
-        DOM.whisper.textContent = '';
-      }
-    }, 360);
-  }, durationMs);
-}
-
-function armIdleWhispers() {
-  clearIdleTimers();
-  if (showingPrologue || session.act === 'interrogation' || session.act === 'monograph' || session.lastReveal) return;
-  idleTimerA = window.setTimeout(() => {
-    if (!showingPrologue && !session.lastReveal && !glassBox.isOpen() && !document.hidden) {
-      whisper('Still weighing it? Most people already clicked.');
-    }
-  }, 6500);
-  idleTimerB = window.setTimeout(() => {
-    if (!showingPrologue && !session.lastReveal && !glassBox.isOpen() && !document.hidden) {
-      whisper('The silence counts too.');
-      ambientCanvas.triggerPulse(0.45);
-    }
-  }, 13500);
-}
-
-function updateTugBar(visible, flashSide = null) {
-  if (!DOM.tugBar) return;
-  DOM.tugBar.hidden = !visible;
-  if (!visible) return;
-
-  const p = Math.max(0, Number(session.playerScore) || 0);
-  const s = Math.max(0, Number(session.systemScore) || 0);
-  const total = p + s;
-  const pPct = total === 0 ? 50 : Math.max(10, Math.min(90, (p / total) * 100));
-  const sPct = 100 - pPct;
-
-  if (DOM.tugPlayerScore) DOM.tugPlayerScore.textContent = String(p);
-  if (DOM.tugSystemScore) DOM.tugSystemScore.textContent = String(s);
-  if (DOM.tugFillPlayer) DOM.tugFillPlayer.style.width = `${pPct.toFixed(1)}%`;
-  if (DOM.tugFillSystem) DOM.tugFillSystem.style.width = `${sPct.toFixed(1)}%`;
-
-  const side =
-    flashSide || (p > lastPlayerScore ? 'player' : s > lastSystemScore ? 'system' : null);
-  lastPlayerScore = p;
-  lastSystemScore = s;
-
-  if (side) {
-    const cls = side === 'player' ? 'is-flash-player' : 'is-flash-system';
-    DOM.tugBar.classList.remove('is-flash-player', 'is-flash-system');
-    void DOM.tugBar.offsetWidth;
-    DOM.tugBar.classList.add(cls);
-    window.setTimeout(() => DOM.tugBar?.classList.remove(cls), 560);
-  }
-}
-
-function persist() {
-  const payload = {
-    ...serializeSession(session),
-    updatedAt: new Date().toISOString(),
-  };
-  const res = saveState(payload);
-  hasMeaningfulSavedState = hasSavedProgress();
-  if (!res.ok) {
-    showToast('Local persistence failed; holding state in memory.', 'error');
-  }
-  return res;
-}
-
-function recordIntakeMemory({ questionId = null, deckId = null, finished = false } = {}) {
-  const mem = loadInterrogationMemory();
-  const seen = new Set(Array.isArray(mem.seenIds) ? mem.seenIds : []);
-  if (questionId) seen.add(questionId);
-  saveInterrogationMemory({
-    seenIds: [...seen],
-    lastDeckId: deckId || mem.lastDeckId || null,
-    runsCompleted: Math.max(0, Number(mem.runsCompleted) || 0) + (finished ? 1 : 0),
-  });
-}
-
-function formatActLabel(act) {
-  switch (act) {
-    case 'interrogation':
-      return 'ROOM ZERO';
-    case 'observation':
-      return 'ACT I · READ';
-    case 'hypothesis':
-      return 'ACT II · TEST';
-    case 'confrontation':
-      return 'ACT III · DUEL';
-    case 'monograph':
-      return 'ACT IV · DOSSIER';
-    default:
-      return 'PROLOGUE';
-  }
-}
-
-function syncAtmosphere(overrideAct = null) {
-  const signals = getVisualSignals(session);
-  const act = overrideAct || signals.act;
-
-  DOM.root.dataset.act = act;
-  DOM.root.dataset.tone = signals.tone;
-  DOM.root.style.setProperty('--tension', String(signals.tension));
-  DOM.root.style.setProperty('--trust', String(signals.trust));
-  DOM.root.style.setProperty('--entropy', String(signals.entropy));
-
-  ambientCanvas.setAct(act);
-  ambientCanvas.setSignals(signals);
-  audio.setMood({
-    tension: signals.tension,
-    trust: signals.trust,
-    entropy: signals.entropy,
-  });
-
-  if (DOM.cycleIndicator) {
-    if (act === 'prologue') {
-      DOM.cycleIndicator.textContent = 'Prologue';
-    } else if (act === 'interrogation') {
-      const ist = getInterrogationState(session);
-      if (ist?.coldRead) {
-        DOM.cycleIndicator.textContent = 'ROOM ZERO · COLD READ';
-      } else if (ist) {
-        DOM.cycleIndicator.textContent = `ROOM ZERO · Q ${Math.min(ist.total, ist.index + 1)}/${ist.total}`;
-      } else {
-        DOM.cycleIndicator.textContent = 'ROOM ZERO';
-      }
-    } else if (act === 'monograph') {
-      DOM.cycleIndicator.textContent = `Cycle ${session.cycle} · ${formatActLabel(act)}`;
-    } else {
-      const turn = Math.min(session.totalTurns, session.turnIndex + 1);
-      const prefix = session.cycle > 1 ? `C${session.cycle} · ` : '';
-      DOM.cycleIndicator.textContent = `${prefix}${formatActLabel(act)} (${turn}/${session.totalTurns})`;
-    }
-  }
-
-  updateTugBar(act !== 'prologue' && act !== 'interrogation');
-}
-
-function destroyActiveView() {
-  clearIdleTimers();
-  ambientCanvas.clearFocusTarget();
-  if (typeof currentViewDestroy === 'function') {
-    try {
-      currentViewDestroy();
-    } catch {
-      // Ignore teardown errors across rapid transitions.
-    }
-    currentViewDestroy = null;
-  }
-}
-
-function getSavedSummary() {
-  if (!hasSavedProgress()) return null;
-  if (session.act === 'interrogation') {
-    const ist = getInterrogationState(session);
-    if (ist?.coldRead) return 'Room Zero Cold Read Ready';
-    return ist ? `Room Zero · Q ${Math.min(ist.total, ist.index + 1)} of ${ist.total}` : 'Room Zero in progress';
-  }
-  if (session.act === 'monograph') {
-    return `Cycle ${session.cycle} Dossier Ready`;
-  }
-  const done = session.history.length;
-  const turn = Math.min(session.totalTurns, session.turnIndex + 1);
-  return `Cycle ${session.cycle} · Round ${turn} of ${session.totalTurns} (${done} played)`;
-}
-
-function refreshGlassBoxIfOpen() {
-  if (glassBox.isOpen()) {
-    glassBox.update(getGlassBoxSnapshot(session), getStorageInfo());
-  }
-}
-
-function syncAudioButtonUi(on) {
-  DOM.audioToggle?.setAttribute('aria-pressed', String(on));
-  DOM.audioToggle?.classList.toggle('is-active', on);
-}
-
-function toggleAudioFromAnywhere() {
-  const on = audio.toggle();
-  syncAudioButtonUi(on);
-  showToast(on ? 'Audio enabled — listen closely.' : 'Audio muted.');
-  return on;
-}
-
-const glassBox = createGlassBox(DOM.drawer, {
-  onClose() {
-    DOM.glassboxToggle?.setAttribute('aria-expanded', 'false');
-    DOM.glassboxToggle?.classList.remove('is-active');
-  },
-  onExport() {
-    const snap = getGlassBoxSnapshot(session);
-    const exportPayload = {
-      exportedAt: new Date().toISOString(),
-      product: 'NOESIS',
-      version: session.version,
-      scope: 'local-only',
-      snapshot: snap,
-      session: serializeSession(session),
-    };
-    const res = exportJson(exportPayload, `noesis-profile-cycle-${session.cycle}.json`);
-    if (res.ok) showToast(`Exported ${res.filename}`, 'success');
-    else showToast('Download unavailable in this browser environment.', 'error');
-  },
-  onErase() {
-    handleEraseAll();
-  },
+let wantsSound = false;
+$('go').addEventListener('click', () => { wantsSound = true; play({ sound: true }); });
+$('go-silent').addEventListener('click', () => { wantsSound = false; play({ sound: false }); });
+$('gentle').addEventListener('change', (e) => setSoft(e.target.checked));
+$('menu').addEventListener('click', openPause);
+$('resume').addEventListener('click', () => pause.close());
+$('sound').addEventListener('click', () => { wantsSound = !wantsSound; $('sound').textContent = `Sound: ${wantsSound ? 'on' : 'off'}`; });
+$('softer').addEventListener('click', () => setSoft(!soft));
+$('quit').addEventListener('click', () => {
+  // What it learned tonight goes with the night: reload what was last written down.
+  g.house = createHouse(loadHouse());
+  pause.close();
+  toTitle();
 });
+pause.addEventListener('close', closePause);
 
-function beginFreshInterrogation(prologueSignal = null) {
-  const mem = loadInterrogationMemory();
-  resetSession(session);
-  clearState();
-  lastPlayerScore = 0;
-  lastSystemScore = 0;
-  openerWhispered = false;
-  resizeWhispered = false;
-  copyWhispered = false;
-  visitedGlassBoxThisTurn = false;
-  freshRevealPending = false;
-  freshColdReadPending = false;
-  reelIntroShown = false;
-  reelExposure = 0.08;
-  reelExposurePeeked = false;
-  showingPrologue = false;
-
-  if (prologueSignal) {
-    notePrologueSignal(session, prologueSignal);
-  }
-  const intState = startInterrogation(session, {
-    seenIds: mem.seenIds,
-    lastDeckId: mem.lastDeckId,
-    count: 6,
-  });
-  recordIntakeMemory({ deckId: intState?.deck?.id || null });
-  (audio.playBulbHumStart || audio.playDeskLampOn)?.();
-  ambientCanvas.setInterrogationState({ readPct: intState?.readPct ?? 12, urgency: 0, pressActive: false, exposure: 0.08, screenLifted: false });
-  persist();
-  showCurrentStage();
-}
-
-function showPrologueView() {
-  renderToken += 1;
-  showingPrologue = true;
-  clearWhisper();
-  destroyActiveView();
-  syncAtmosphere('prologue');
-  const hasSaved = hasSavedProgress();
-  hasMeaningfulSavedState = hasSaved;
-  currentViewDestroy = renderPrologue(DOM.main, {
-    hasSaved,
-    savedSummary: hasSaved ? getSavedSummary() : null,
-    audioEnabled: audio.isEnabled(),
-    onToggleAudio: toggleAudioFromAnywhere,
-    onStart(prologueSignal) {
-      try {
-        beginFreshInterrogation(prologueSignal);
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Unable to open Room Zero.', 'error');
-      }
-    },
-    async onSkipToDuel(prologueSignal) {
-      try {
-        resetSession(session);
-        clearState();
-        lastPlayerScore = 0;
-        lastSystemScore = 0;
-        openerWhispered = false;
-        resizeWhispered = false;
-        copyWhispered = false;
-        notePrologueSignal(session, prologueSignal);
-        skipInterrogation(session);
-        visitedGlassBoxThisTurn = false;
-        freshRevealPending = false;
-        freshColdReadPending = false;
-        showingPrologue = false;
-        persist();
-        await showCurrentStage();
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Unable to start duel.', 'error');
-      }
-    },
-    async onResume() {
-      try {
-        showingPrologue = false;
-        freshRevealPending = false;
-        freshColdReadPending = false;
-        lastPlayerScore = session.playerScore;
-        lastSystemScore = session.systemScore;
-        if (session.act === 'prologue') {
-          beginFreshInterrogation();
-          return;
-        }
-        await showCurrentStage();
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Unable to resume saved game.', 'error');
-      }
-    },
-  });
-  window.scrollTo({ top: 0, behavior: 'auto' });
-}
-
-function showInterrogationStage() {
-  const ist = getInterrogationState(session);
-  if (!ist) {
-    beginFreshInterrogation();
-    return;
-  }
-
-  syncAtmosphere('interrogation');
-
-  if (ist.coldRead || ist.done) {
-    const showPull = freshColdReadPending;
-    freshColdReadPending = false;
-    ambientCanvas.setInterrogationState({
-      readPct: ist.coldRead?.readPct ?? ist.readPct,
-      urgency: 0,
-      pressActive: false,
-      exposure: reelExposure,
-      screenLifted: !showPull,
-    });
-    if (!showPull) {
-      audio.playDossierStamp?.();
-      ambientCanvas.triggerStamp?.();
-    }
-    currentViewDestroy = renderColdRead(DOM.main, ist.coldRead, {
-      skipPullGate: !showPull,
-      onSlideClack() {
-        (audio.playSlideClack || audio.playTapeClick)?.();
-      },
-      onScreenRetract() {
-        audio.playScreenRetract?.();
-        audio.playDossierStamp?.();
-        ambientCanvas.triggerScreenLift?.();
-      },
-      async onStartDuel() {
-        try {
-          completeInterrogation(session);
-          visitedGlassBoxThisTurn = false;
-          freshRevealPending = false;
-          openerWhispered = true;
-          persist();
-          await showCurrentStage();
-          window.setTimeout(() => {
-            if (!showingPrologue && session.act !== 'interrogation' && !document.hidden) {
-              whisper("My intake slip is still on the table. Let's see if Round 1 proves me right.", { force: true });
-            }
-          }, 650);
-        } catch (err) {
-          showToast(err instanceof Error ? err.message : 'Unable to begin the duel.', 'error');
-        }
-      },
-      onNewCase() {
-        beginFreshInterrogation();
-      },
-      onOpenGlassBox() {
-        openGlassBoxPanel();
-      },
-    });
-    refreshGlassBoxIfOpen();
-    window.scrollTo({ top: 0, behavior: 'auto' });
-    return;
-  }
-
-  const showGate = !reelIntroShown && ist.index === 0 && ist.answers.length === 0 && !ist.activePress;
-  if (showGate) {
-    reelIntroShown = true;
-  }
-
-  currentViewDestroy = renderInterrogation(DOM.main, ist, {
-    showIntroGate: showGate,
-    initialExposure: reelExposure,
-    onExposureChange(value) {
-      reelExposure = value;
-    },
-    onExposurePeek() {
-      if (!reelExposurePeeked) {
-        reelExposurePeeked = true;
-        audio.playWhisperTick?.();
-        whisper('Lamp turned up. Curious what hides in the margin?', { force: true });
-      }
-    },
-    onSlideClack() {
-      (audio.playSlideClack || audio.playTapeClick)?.();
-    },
-    onShutterBlink() {
-      audio.playShutterBlink?.();
-      ambientCanvas.triggerShutterBlink?.();
-    },
-    onPressAlert() {
-      audio.playPressAlert?.();
-      ambientCanvas.triggerPressAlert?.();
-    },
-    onStamp() {
-      audio.playDossierStamp?.();
-      ambientCanvas.triggerStamp?.();
-    },
-    onUrgencyTick(urgency) {
-      audio.playTimerTick?.(urgency);
-    },
-    onCardFocus(xNorm, yNorm) {
-      ambientCanvas.setFocusTarget(xNorm, yNorm);
-    },
-    onCardBlur() {
-      ambientCanvas.clearFocusTarget();
-    },
-    onHoverReversal() {
-      whisper("Don't overthink that one.", { force: true });
-    },
-    onInterrogationUpdate(meta) {
-      ambientCanvas.setInterrogationState(meta);
-    },
-    onAnswer(optionId, meta) {
-      const activeQ = ist.currentQuestion;
-      const out = submitInterrogationAnswer(session, optionId, meta);
-      if (out.needsPress) {
-        persist();
-        return out;
-      }
-      if (out.done) {
-        freshColdReadPending = true;
-      }
-      recordIntakeMemory({
-        questionId: activeQ?.id || null,
-        deckId: ist.deck?.id || null,
-        finished: Boolean(out.done),
-      });
-      persist();
-      refreshGlassBoxIfOpen();
-      return {
-        ...out,
-        advance() {
-          showCurrentStage();
-        },
-      };
-    },
-    async onSkip() {
-      try {
-        skipInterrogation(session);
-        visitedGlassBoxThisTurn = false;
-        freshRevealPending = false;
-        freshColdReadPending = false;
-        persist();
-        await showCurrentStage();
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Unable to skip Room Zero.', 'error');
-      }
-    },
-  });
-
-  refreshGlassBoxIfOpen();
-  window.scrollTo({ top: 0, behavior: 'auto' });
-}
-
-async function showCurrentStage() {
-  const token = ++renderToken;
-  destroyActiveView();
-  lastReversalWhisper = 0;
-
-  if (session.act === 'interrogation') {
-    showInterrogationStage();
-    return;
-  }
-
-  if (session.act === 'monograph') {
-    syncAtmosphere('monograph');
-    const monograph = getMonograph(session);
-    audio.playChime();
-    currentViewDestroy = renderMonograph(DOM.main, monograph, {
-      async onNextCycle() {
-        try {
-          startNextCycle(session, 'adversarial');
-          visitedGlassBoxThisTurn = false;
-          freshRevealPending = false;
-          persist();
-          whisper(`Cycle ${session.cycle} — I remember every move from before.`, { force: true });
-          await showCurrentStage();
-        } catch (err) {
-          showToast(err instanceof Error ? err.message : 'Failed to start Cycle II.', 'error');
-        }
-      },
-      async onCounterfactual() {
-        try {
-          startNextCycle(session, 'counterfactual');
-          visitedGlassBoxThisTurn = false;
-          freshRevealPending = false;
-          persist();
-          whisper('Frames inverted. Same mind, different mirrors.', { force: true });
-          await showCurrentStage();
-        } catch (err) {
-          showToast(err instanceof Error ? err.message : 'Failed to start Counterfactual Mode.', 'error');
-        }
-      },
-      onExport() {
-        const res = exportJson(monograph, `noesis-monograph-cycle-${monograph.cycle}.json`);
-        if (res.ok) showToast(`Exported ${res.filename}`, 'success');
-        else showToast('Export download unavailable.', 'error');
-      },
-      onPrint() {
-        if (typeof window.print === 'function') window.print();
-      },
-      onErase() {
-        handleEraseAll();
-      },
-    });
-    refreshGlassBoxIfOpen();
-    window.scrollTo({ top: 0, behavior: 'auto' });
-    return;
-  }
-
-  if (session.lastReveal) {
-    const animateReveal = freshRevealPending;
-    freshRevealPending = false;
-    syncAtmosphere(session.act);
-    currentViewDestroy = renderReveal(DOM.main, session.lastReveal, {
-      skipSuspense: !animateReveal,
-      onEnvelopeOpen() {
-        audio.playEnvelopeOpen?.();
-      },
-      onStampSlam(kind) {
-        if (kind === 'bluff') {
-          ambientCanvas.triggerBluff();
-          audio.playBluff?.();
-          updateTugBar(true, 'system');
-        } else if (kind === 'caught') {
-          ambientCanvas.triggerCaught();
-          audio.playCaught?.();
-          updateTugBar(true, 'system');
-        } else if (kind === 'outsmarted') {
-          ambientCanvas.triggerOutsmart();
-          audio.playOutsmart?.();
-          updateTugBar(true, 'player');
-        } else {
-          ambientCanvas.triggerPulse(0.65);
-          audio.playReveal(true, false);
-        }
-      },
-      async onContinue() {
-        try {
-          advanceEncounter(session);
-          visitedGlassBoxThisTurn = false;
-          persist();
-          await showCurrentStage();
-        } catch (err) {
-          showToast(err instanceof Error ? err.message : 'Could not advance round.', 'error');
-        }
-      },
-      onOpenGlassBox() {
-        openGlassBoxPanel();
-      },
-    });
-    refreshGlassBoxIfOpen();
-    window.scrollTo({ top: 0, behavior: 'auto' });
-    return;
-  }
-
-  if (!session.currentEncounter) {
-    startCycle(session);
-  }
-
-  const commitment = await ensureCurrentCommitment(session);
-  if (token !== renderToken) return;
-
-  if (commitment) {
-    (audio.playSealStamp || audio.playSeal)();
-    persist();
-  }
-
-  const encounter = getCurrentEncounter(session);
-  if (!encounter) {
-    showPrologueView();
-    return;
-  }
-
-  encounter.totalTurns = session.totalTurns;
-  syncAtmosphere(session.act);
-
-  if (!openerWhispered && session.cycle === 1 && session.turnIndex === 0) {
-    openerWhispered = true;
-    const hour = new Date().getHours();
-    const opener =
-      hour >= 0 && hour < 5
-        ? 'After midnight — guards slip faster now.'
-        : "Let's see how long you stay unpredictable.";
-    window.setTimeout(() => {
-      if (!showingPrologue && !session.lastReveal && !document.hidden) {
-        whisper(opener, { durationMs: 4200 });
-      }
-    }, 850);
-  }
-
-  currentViewDestroy = renderEncounter(
-    DOM.main,
-    encounter,
-    {
-      onTick() {
-        audio.playTick();
-      },
-      onPulse(ratio) {
-        audio.playPulse(ratio);
-      },
-      onBurst() {
-        audio.playBurst();
-      },
-      onHeartbeat(ratio) {
-        ambientCanvas.triggerPulse(Math.min(1, ratio));
-        audio.playHeartbeat?.(ratio);
-      },
-      onSurprise(intensity) {
-        ambientCanvas.triggerSurprise(intensity);
-      },
-      onOutsmart() {
-        ambientCanvas.triggerOutsmart();
-        audio.playOutsmart?.();
-      },
-      onHoverReversal(count) {
-        if (count >= 3 && count !== lastReversalWhisper && (count === 3 || count === 6)) {
-          lastReversalWhisper = count;
-          whisper(`Changed your mind ${count} times already.`, { force: true });
-        }
-      },
-      onCardFocus(xNorm, yNorm) {
-        ambientCanvas.setFocusTarget(xNorm, yNorm);
-      },
-      onCardBlur() {
-        ambientCanvas.clearFocusTarget();
-      },
-      onEntropyRound(symbol) {
-        const round = evaluateEntropyRound(session, symbol);
-        persist();
-        syncAtmosphere(session.act);
-        refreshGlassBoxIfOpen();
-        return round;
-      },
-      onTrustRound(action) {
-        const round = evaluateTrustRound(session, action);
-        persist();
-        syncAtmosphere(session.act);
-        refreshGlassBoxIfOpen();
-        return round;
-      },
-      onPeekVault() {
-        const peek = peekAmbiguityVault(session);
-        persist();
-        refreshGlassBoxIfOpen();
-        whisper(`You paid ${peek.peekCost} to look behind the curtain. Noted.`, { force: true });
-        return peek;
-      },
-      async onSubmit(responsePayload, telemetrySample) {
-        try {
-          const submitToken = renderToken;
-          clearIdleTimers();
-          await submitResponse(session, responsePayload, telemetrySample);
-          if (submitToken !== renderToken) return;
-          freshRevealPending = true;
-          persist();
-          syncAtmosphere(session.act);
-          refreshGlassBoxIfOpen();
-          await showCurrentStage();
-        } catch (err) {
-          showToast(err instanceof Error ? err.message : 'Unable to evaluate response.', 'error');
-        }
-      },
-    },
-    {
-      didVisitGlassBox: () => visitedGlassBoxThisTurn,
-    }
-  );
-
-  armIdleWhispers();
-  refreshGlassBoxIfOpen();
-  window.scrollTo({ top: 0, behavior: 'auto' });
-}
-
-function openGlassBoxPanel() {
-  visitedGlassBoxThisTurn = true;
-  const snapshot = noteGlassBoxOpen(session);
-  if (hasSavedProgress()) {
-    persist();
-  }
-  glassBox.open(snapshot, getStorageInfo());
-  DOM.glassboxToggle?.setAttribute('aria-expanded', 'true');
-  DOM.glassboxToggle?.classList.add('is-active');
-  if (!showingPrologue && session.act !== 'monograph') {
-    whisper('Peeking inside my notebook. Fair move — I noted that.', { force: true });
-  }
-}
-
-function handleEraseAll() {
-  renderToken += 1;
-  clearIdleTimers();
-  clearWhisper();
-  if (resizeTimer !== null) {
-    window.clearTimeout(resizeTimer);
-    resizeTimer = null;
-  }
-  hiddenAt = null;
-  savedInitial = null;
-  resetSession(session);
-  clearState();
-  clearInterrogationMemory();
-  hasMeaningfulSavedState = false;
-  visitedGlassBoxThisTurn = false;
-  freshRevealPending = false;
-  freshColdReadPending = false;
-  reelIntroShown = false;
-  reelExposure = 0.08;
-  reelExposurePeeked = false;
-  lastPlayerScore = 0;
-  lastSystemScore = 0;
-  openerWhispered = false;
-  resizeWhispered = false;
-  copyWhispered = false;
-  glassBox.close();
-  showPrologueView();
-  showToast('Local mind, replay memory, and history wiped clean.', 'success');
-}
-
-// Header controls
-DOM.brandHome?.addEventListener('click', () => {
-  if (!showingPrologue) showPrologueView();
-});
-
-DOM.audioToggle?.addEventListener('click', () => {
-  toggleAudioFromAnywhere();
-});
-
-DOM.glassboxToggle?.addEventListener('click', () => {
-  if (glassBox.isOpen()) glassBox.close();
-  else openGlassBoxPanel();
-});
-
-// Honest real-time fourth-wall listeners (strictly local browser events)
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    hiddenAt = Date.now();
-  } else if (hiddenAt !== null) {
-    const awaySec = Math.round((Date.now() - hiddenAt) / 1000);
-    hiddenAt = null;
-    if (awaySec >= 2 && !showingPrologue && session.act !== 'monograph') {
-      whisper(
-        session.act === 'interrogation'
-          ? `Stepped away for ${awaySec}s. The tape kept rolling.`
-          : `Gone for ${awaySec}s. I didn't touch the envelope.`,
-        { force: true }
-      );
-    }
-  }
-});
-
-window.addEventListener('resize', () => {
-  if (showingPrologue || session.act === 'monograph' || resizeWhispered) return;
-  if (resizeTimer !== null) window.clearTimeout(resizeTimer);
-  resizeTimer = window.setTimeout(() => {
-    resizeWhispered = true;
-    whisper(
-      session.act === 'interrogation'
-        ? 'Adjusting the chair won’t change the questions.'
-        : "Resizing the room won't change what's inside the envelope."
-    );
-  }, 500);
+const move = (e) => {
+  if (document.body.classList.contains('possessed')) return;
+  stage.point(e.clientX / window.innerWidth, e.clientY / window.innerHeight);
+};
+window.addEventListener('pointermove', move, { passive: true });
+window.addEventListener('pointerdown', (e) => {
+  move(e);
+  if (!e.target.closest('button, input, label, dialog, #sheet')) hurry();
 }, { passive: true });
 
-document.addEventListener('copy', () => {
-  if (showingPrologue || copyWhispered) return;
-  copyWhispered = true;
-  whisper('Inspecting the phrasing? Smart.');
+function hurry() {
+  hud.hurry = true;
+  stage.skip();
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Escape') { if (!pause.open) { e.preventDefault(); openPause(); } return; }
+  if (!playing || pause.open || !$('sheet').hidden) return;
+  if (/^[1-9]$/.test(e.key)) { hud.press(Number(e.key) - 1); return; }
+  const side = { ArrowLeft: 'L', a: 'L', A: 'L', ArrowRight: 'R', d: 'R', D: 'R' }[e.key];
+  if (side && $('choices').classList.contains('corners')) { e.preventDefault(); hud.choose(side); return; }
+  // Without a pointer, the arrows carry the torch.
+  const nudge = { ArrowLeft: [-0.06, 0], ArrowRight: [0.06, 0], ArrowUp: [0, -0.07], ArrowDown: [0, 0.07] }[e.key];
+  if (nudge) { e.preventDefault(); stage.point(stage.pointer.x + nudge[0], stage.pointer.y + nudge[1]); return; }
+  if ((e.key === ' ' || e.key === 'Enter') && !e.target.closest?.('button, input, summary')) { e.preventDefault(); hurry(); }
 });
 
-// Boot cleanly on the Prologue
-showPrologueView();
+let leftAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    leftAt = performance.now();
+    if (playing) { stage.pause(true); document.title = 'It moved'; if (wantsSound) audio.stop(); }
+    return;
+  }
+  if (!playing) return;
+  document.title = TITLE;
+  if (pause.open) return;
+  stage.pause(false);
+  if (wantsSound) audio.start();
+  const seconds = Math.round((performance.now() - leftAt) / 1000);
+  if (seconds >= 5 && g.night && hud.silent() && $('sheet').hidden && $('glass').hidden) {
+    hud.say(speak(g.house, g.night, 'away').map((t) => t.replace('{seconds}', seconds)));
+  }
+});
+
+// Only for development: ?speed= ?seed= ?beat=hunt,final ?ending=home ?scale=
+if (query.has('debug')) window.noesis = g;
+
+stage.run();
+toTitle();
